@@ -131,6 +131,8 @@ def cmd_getpassword(args):
 
 
 def cmd_cloud_mqtt(args):
+    import json
+
     from .cloud import CloudError, fetch_robot_credentials
     from .cloud_mqtt import CloudMQTT
 
@@ -159,26 +161,15 @@ def cmd_cloud_mqtt(args):
         print("Error: no MQTT endpoint returned by the cloud API.", file=sys.stderr)
         sys.exit(1)
 
-    # Per-robot shadow topics (multi-level wildcard # is denied by IoT policy)
-    topics = []
-    for r in robots:
-        b = r["blid"]
-        topics.append(f"$aws/things/{b}/shadow/get/accepted")
-        topics.append(f"$aws/things/{b}/shadow/update/accepted")
-        topics.append(f"$aws/things/{b}/shadow/update/delta")
+    def _print_state(state):
+        print(json.dumps(state.to_dict(), indent=2, sort_keys=True))
+        print()
 
     print(f"Connecting to {iot_creds['mqtt_endpoint']}...")
-    client = CloudMQTT(iot_creds)
-    client.connect(debug=getattr(args, "debug", False))
-    client.subscribe(topics)
-
-    # Wait for subscriptions, then request current shadows
-    time.sleep(2)
-    for r in robots:
-        client.publish(f"$aws/things/{r['blid']}/shadow/get")
-
-    print(f"Listening for {args.duration}s (Ctrl+C to stop)...\n")
+    client = CloudMQTT(iot_creds, robots=robots, on_state=_print_state)
     try:
+        client.connect(debug=getattr(args, "debug", False))
+        print(f"Listening for {args.duration}s (Ctrl+C to stop)...\n")
         time.sleep(args.duration)
     except KeyboardInterrupt:
         print("\nInterrupted.")
