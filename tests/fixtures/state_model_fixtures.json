@@ -1257,5 +1257,105 @@
         "target_region_ids": null
       }
     }
+  },
+  {
+    "name": "v4_p2map_capability",
+    "description": "V4/Prime state using p2map_id and p2maps without legacy cap.pmaps; persistent_maps must derive from p2map presence.",
+    "shadow": {
+      "state": {
+        "reported": {
+          "sku": "X185040",
+          "softwareVer": "p25-705+9.3.6+I5.3.149",
+          "cap": {
+            "binFullDetect": 2,
+            "p2maps": 3,
+            "pose": 2,
+            "ppWetLvl": 3,
+            "scrub": 3
+          },
+          "digiCap": {
+            "perspective3DMap": 1,
+            "timeline": 1
+          },
+          "p2maps": [
+            {
+              "p2map_id": "X185040-1778147584",
+              "p2mapv_id": "v1"
+            }
+          ],
+          "bin": {
+            "present": true,
+            "full": false
+          },
+          "dock": {
+            "state": 301
+          },
+          "cleanMissionStatus": {
+            "cycle": "clean",
+            "phase": "charge",
+            "batPct": 44,
+            "error": 0,
+            "mssnM": 0,
+            "expireM": -1,
+            "sqft": 0,
+            "notReady": 0,
+            "flags": 4
+          }
+        }
+      },
+      "metadata": {
+        "reported": {
+          "cleanMissionStatus": {
+            "timestamp": 1797962340
+          },
+          "bin": {
+            "timestamp": 1797962340
+          },
+          "dock": {
+            "timestamp": 1797962340
+          }
+        }
+      },
+      "version": 5,
+      "timestamp": 1797962400
+    },
+    "last_command": null,
+    "expected": {
+      "available": true,
+      "activity": "docked",
+      "battery": {
+        "level_pct": 44,
+        "charging": true,
+        "charge_minutes_remaining": null
+      },
+      "bin": {
+        "present": true,
+        "full": false
+      },
+      "error": {
+        "code": 0,
+        "name": "NO_ERROR",
+        "active": false
+      },
+      "readiness": {
+        "code": 0,
+        "name": "Ready",
+        "ready": true
+      },
+      "position": null,
+      "map": {
+        "pmap_id": "X185040-1778147584",
+        "pmap_version": null,
+        "current_room": null,
+        "target_region_ids": null
+      },
+      "robot": {
+        "capabilities": {
+          "persistent_maps": true,
+          "mopping": true,
+          "wetness_levels": 3
+        }
+      }
+    }
   }
 ]
