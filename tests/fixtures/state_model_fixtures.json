@@ -1,0 +1,1261 @@
+[
+  {
+    "name": "idle",
+    "description": "Robot stopped off dock, no mission, battery 78%, bin present and empty, no error.",
+    "shadow": {
+      "state": {
+        "reported": {
+          "sku": "X705000",
+          "softwareVer": "p25-705+9.3.6",
+          "svcDeplId": "v011",
+          "cap": {
+            "binFullDetect": 2,
+            "oMode": 550,
+            "ppWetLvl": 3,
+            "pmaps": 9,
+            "pose": 2,
+            "scrub": 3,
+            "maps": 6,
+            "matter": 1,
+            "sched": 2
+          },
+          "digiCap": {
+            "appVer": 1,
+            "perspective3DMap": 1,
+            "timeline": 1
+          },
+          "pmaps": [
+            {
+              "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+              "pmap_version": 7
+            }
+          ],
+          "bin": {
+            "present": true,
+            "full": false
+          },
+          "dock": {
+            "state": 301
+          },
+          "cleanMissionStatus": {
+            "cycle": "none",
+            "phase": "stop",
+            "batPct": 78,
+            "error": 0,
+            "mssnM": 0,
+            "expireM": -1,
+            "rechrgM": -1,
+            "sqft": 0,
+            "notReady": 0,
+            "flags": 4
+          },
+          "tzName": "Europe/Paris",
+          "country": "FR"
+        }
+      },
+      "metadata": {
+        "reported": {
+          "cleanMissionStatus": {
+            "timestamp": 1797962340
+          },
+          "bin": {
+            "timestamp": 1797962340
+          },
+          "dock": {
+            "timestamp": 1797962340
+          }
+        }
+      },
+      "version": 401,
+      "timestamp": 1797962400
+    },
+    "last_command": null,
+    "expected": {
+      "available": true,
+      "activity": "idle",
+      "mission": {
+        "cycle": "none",
+        "phase": "stop",
+        "elapsed_minutes": 0,
+        "recharge_minutes": null,
+        "expires_in_minutes": null,
+        "area_cleaned_sqft": 0,
+        "area_cleaned_m2": 0.0
+      },
+      "battery": {
+        "level_pct": 78,
+        "charging": false,
+        "charge_minutes_remaining": null
+      },
+      "bin": {
+        "present": true,
+        "full": false
+      },
+      "mop": {
+        "supported": true,
+        "wetness_level": null,
+        "wetness_name": null,
+        "pad_status": "unknown",
+        "clean_tank": {
+          "status": "unknown",
+          "level_pct": null
+        },
+        "waste_tank": {
+          "status": "unknown",
+          "level_pct": null
+        }
+      },
+      "error": {
+        "code": 0,
+        "name": "NO_ERROR",
+        "active": false
+      },
+      "readiness": {
+        "code": 0,
+        "name": "Ready",
+        "ready": true
+      },
+      "position": null,
+      "map": {
+        "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+        "pmap_version": 7,
+        "current_room": null,
+        "target_region_ids": null
+      }
+    }
+  },
+  {
+    "name": "cleaning",
+    "description": "Mid-mission vacuum+mop run, 12 min elapsed, wetness normal, room 5 requested.",
+    "shadow": {
+      "state": {
+        "reported": {
+          "sku": "X705000",
+          "softwareVer": "p25-705+9.3.6",
+          "svcDeplId": "v011",
+          "cap": {
+            "binFullDetect": 2,
+            "oMode": 550,
+            "ppWetLvl": 3,
+            "pmaps": 9,
+            "pose": 2,
+            "scrub": 3,
+            "maps": 6,
+            "matter": 1,
+            "sched": 2
+          },
+          "digiCap": {
+            "appVer": 1,
+            "perspective3DMap": 1,
+            "timeline": 1
+          },
+          "pmaps": [
+            {
+              "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+              "pmap_version": 7
+            }
+          ],
+          "bin": {
+            "present": true,
+            "full": false
+          },
+          "dock": {
+            "state": 301
+          },
+          "cleanMissionStatus": {
+            "cycle": "clean",
+            "phase": "run",
+            "batPct": 71,
+            "error": 0,
+            "mssnM": 12,
+            "expireM": -1,
+            "rechrgM": -1,
+            "sqft": 180,
+            "notReady": 0,
+            "flags": 4,
+            "pos": {
+              "theta": 135,
+              "point": {
+                "x": 1250,
+                "y": -840
+              }
+            }
+          },
+          "tzName": "Europe/Paris",
+          "country": "FR"
+        }
+      },
+      "metadata": {
+        "reported": {
+          "cleanMissionStatus": {
+            "timestamp": 1797962360
+          },
+          "bin": {
+            "timestamp": 1797962360
+          },
+          "dock": {
+            "timestamp": 1797962360
+          }
+        }
+      },
+      "version": 402,
+      "timestamp": 1797962400
+    },
+    "last_command": {
+      "command": "start",
+      "params": {
+        "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+        "regions": [
+          {
+            "region_id": "5",
+            "type": "rid"
+          }
+        ],
+        "operatingMode": 6,
+        "padWetness": {
+          "disposable": 2,
+          "reusable": 2
+        }
+      },
+      "time": 1797961680,
+      "initiator": "cloud"
+    },
+    "expected": {
+      "available": true,
+      "activity": "cleaning",
+      "mission": {
+        "cycle": "clean",
+        "phase": "run",
+        "elapsed_minutes": 12,
+        "recharge_minutes": null,
+        "expires_in_minutes": null,
+        "area_cleaned_sqft": 180,
+        "area_cleaned_m2": 16.7
+      },
+      "battery": {
+        "level_pct": 71,
+        "charging": false,
+        "charge_minutes_remaining": null
+      },
+      "bin": {
+        "present": true,
+        "full": false
+      },
+      "mop": {
+        "supported": true,
+        "wetness_level": 2,
+        "wetness_name": "normal",
+        "pad_status": "unknown",
+        "clean_tank": {
+          "status": "unknown",
+          "level_pct": null
+        },
+        "waste_tank": {
+          "status": "unknown",
+          "level_pct": null
+        }
+      },
+      "error": {
+        "code": 0,
+        "name": "NO_ERROR",
+        "active": false
+      },
+      "readiness": {
+        "code": 0,
+        "name": "Ready",
+        "ready": true
+      },
+      "position": {
+        "x_mm": 1250,
+        "y_mm": -840,
+        "heading_deg": 135,
+        "frame": "map"
+      },
+      "map": {
+        "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+        "pmap_version": 7,
+        "current_room": null,
+        "target_region_ids": [
+          "5"
+        ]
+      }
+    }
+  },
+  {
+    "name": "docked",
+    "description": "On dock, fully charged (batPct 100, rechrgM -1), no mission.",
+    "shadow": {
+      "state": {
+        "reported": {
+          "sku": "X705000",
+          "softwareVer": "p25-705+9.3.6",
+          "svcDeplId": "v011",
+          "cap": {
+            "binFullDetect": 2,
+            "oMode": 550,
+            "ppWetLvl": 3,
+            "pmaps": 9,
+            "pose": 2,
+            "scrub": 3,
+            "maps": 6,
+            "matter": 1,
+            "sched": 2
+          },
+          "digiCap": {
+            "appVer": 1,
+            "perspective3DMap": 1,
+            "timeline": 1
+          },
+          "pmaps": [
+            {
+              "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+              "pmap_version": 7
+            }
+          ],
+          "bin": {
+            "present": true,
+            "full": false
+          },
+          "dock": {
+            "state": 301
+          },
+          "cleanMissionStatus": {
+            "cycle": "none",
+            "phase": "charge",
+            "batPct": 100,
+            "error": 0,
+            "mssnM": 0,
+            "expireM": -1,
+            "rechrgM": -1,
+            "sqft": 0,
+            "notReady": 0,
+            "flags": 4
+          },
+          "tzName": "Europe/Paris",
+          "country": "FR"
+        }
+      },
+      "metadata": {
+        "reported": {
+          "cleanMissionStatus": {
+            "timestamp": 1797962340
+          },
+          "bin": {
+            "timestamp": 1797962340
+          },
+          "dock": {
+            "timestamp": 1797962340
+          }
+        }
+      },
+      "version": 403,
+      "timestamp": 1797962400
+    },
+    "last_command": {
+      "command": "dock",
+      "time": 1797961200,
+      "initiator": "cloud"
+    },
+    "expected": {
+      "available": true,
+      "activity": "docked",
+      "mission": {
+        "cycle": "none",
+        "phase": "charge",
+        "elapsed_minutes": 0,
+        "recharge_minutes": null,
+        "expires_in_minutes": null,
+        "area_cleaned_sqft": 0,
+        "area_cleaned_m2": 0.0
+      },
+      "battery": {
+        "level_pct": 100,
+        "charging": false,
+        "charge_minutes_remaining": null
+      },
+      "bin": {
+        "present": true,
+        "full": false
+      },
+      "mop": {
+        "supported": true,
+        "wetness_level": null,
+        "wetness_name": null,
+        "pad_status": "unknown",
+        "clean_tank": {
+          "status": "unknown",
+          "level_pct": null
+        },
+        "waste_tank": {
+          "status": "unknown",
+          "level_pct": null
+        }
+      },
+      "error": {
+        "code": 0,
+        "name": "NO_ERROR",
+        "active": false
+      },
+      "readiness": {
+        "code": 0,
+        "name": "Ready",
+        "ready": true
+      },
+      "position": null,
+      "map": {
+        "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+        "pmap_version": 7,
+        "current_room": null,
+        "target_region_ids": null
+      }
+    }
+  },
+  {
+    "name": "charging",
+    "description": "Mid-mission recharge stop: cycle still clean, phase charge, batPct 43, 38 min remaining, charging sleep.",
+    "shadow": {
+      "state": {
+        "reported": {
+          "sku": "X705000",
+          "softwareVer": "p25-705+9.3.6",
+          "svcDeplId": "v011",
+          "cap": {
+            "binFullDetect": 2,
+            "oMode": 550,
+            "ppWetLvl": 3,
+            "pmaps": 9,
+            "pose": 2,
+            "scrub": 3,
+            "maps": 6,
+            "matter": 1,
+            "sched": 2
+          },
+          "digiCap": {
+            "appVer": 1,
+            "perspective3DMap": 1,
+            "timeline": 1
+          },
+          "pmaps": [
+            {
+              "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+              "pmap_version": 7
+            }
+          ],
+          "bin": {
+            "present": true,
+            "full": false
+          },
+          "dock": {
+            "state": 301
+          },
+          "cleanMissionStatus": {
+            "cycle": "clean",
+            "phase": "charge",
+            "batPct": 43,
+            "error": 0,
+            "mssnM": 18,
+            "expireM": -1,
+            "rechrgM": 38,
+            "sqft": 150,
+            "notReady": 16,
+            "flags": 4
+          },
+          "tzName": "Europe/Paris",
+          "country": "FR"
+        }
+      },
+      "metadata": {
+        "reported": {
+          "cleanMissionStatus": {
+            "timestamp": 1797962310
+          },
+          "bin": {
+            "timestamp": 1797962310
+          },
+          "dock": {
+            "timestamp": 1797962310
+          }
+        }
+      },
+      "version": 404,
+      "timestamp": 1797962400
+    },
+    "last_command": {
+      "command": "start",
+      "params": {
+        "operatingMode": 6,
+        "padWetness": {
+          "disposable": 2,
+          "reusable": 2
+        }
+      },
+      "time": 1797960600,
+      "initiator": "cloud"
+    },
+    "expected": {
+      "available": true,
+      "activity": "docked",
+      "mission": {
+        "cycle": "clean",
+        "phase": "charge",
+        "elapsed_minutes": 18,
+        "recharge_minutes": 38,
+        "expires_in_minutes": null,
+        "area_cleaned_sqft": 150,
+        "area_cleaned_m2": 13.9
+      },
+      "battery": {
+        "level_pct": 43,
+        "charging": true,
+        "charge_minutes_remaining": 38
+      },
+      "bin": {
+        "present": true,
+        "full": false
+      },
+      "mop": {
+        "supported": true,
+        "wetness_level": 2,
+        "wetness_name": "normal",
+        "pad_status": "unknown",
+        "clean_tank": {
+          "status": "unknown",
+          "level_pct": null
+        },
+        "waste_tank": {
+          "status": "unknown",
+          "level_pct": null
+        }
+      },
+      "error": {
+        "code": 0,
+        "name": "NO_ERROR",
+        "active": false
+      },
+      "readiness": {
+        "code": 16,
+        "name": "ChargingSleep",
+        "ready": false
+      },
+      "position": null,
+      "map": {
+        "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+        "pmap_version": 7,
+        "current_room": null,
+        "target_region_ids": null
+      }
+    }
+  },
+  {
+    "name": "error_tank_refill",
+    "description": "Mop mission stopped by error 37 TANK_REFILL; dock reports tank level too low (451); cycle clean + phase stop would otherwise be paused.",
+    "shadow": {
+      "state": {
+        "reported": {
+          "sku": "X705000",
+          "softwareVer": "p25-705+9.3.6",
+          "svcDeplId": "v011",
+          "cap": {
+            "binFullDetect": 2,
+            "oMode": 550,
+            "ppWetLvl": 3,
+            "pmaps": 9,
+            "pose": 2,
+            "scrub": 3,
+            "maps": 6,
+            "matter": 1,
+            "sched": 2
+          },
+          "digiCap": {
+            "appVer": 1,
+            "perspective3DMap": 1,
+            "timeline": 1
+          },
+          "pmaps": [
+            {
+              "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+              "pmap_version": 7
+            }
+          ],
+          "bin": {
+            "present": true,
+            "full": false
+          },
+          "dock": {
+            "state": 451
+          },
+          "cleanMissionStatus": {
+            "cycle": "clean",
+            "phase": "stop",
+            "batPct": 58,
+            "error": 37,
+            "mssnM": 9,
+            "expireM": -1,
+            "rechrgM": -1,
+            "sqft": 95,
+            "notReady": 0,
+            "flags": 4,
+            "pos": {
+              "theta": 270,
+              "point": {
+                "x": -300,
+                "y": 2100
+              }
+            }
+          },
+          "tzName": "Europe/Paris",
+          "country": "FR"
+        }
+      },
+      "metadata": {
+        "reported": {
+          "cleanMissionStatus": {
+            "timestamp": 1797962330
+          },
+          "bin": {
+            "timestamp": 1797962330
+          },
+          "dock": {
+            "timestamp": 1797962330
+          }
+        }
+      },
+      "version": 405,
+      "timestamp": 1797962400
+    },
+    "last_command": {
+      "command": "start",
+      "params": {
+        "operatingMode": 6,
+        "padWetness": {
+          "disposable": 2,
+          "reusable": 2
+        }
+      },
+      "time": 1797961800,
+      "initiator": "cloud"
+    },
+    "expected": {
+      "available": true,
+      "activity": "error",
+      "mission": {
+        "cycle": "clean",
+        "phase": "stop",
+        "elapsed_minutes": 9,
+        "recharge_minutes": null,
+        "expires_in_minutes": null,
+        "area_cleaned_sqft": 95,
+        "area_cleaned_m2": 8.8
+      },
+      "battery": {
+        "level_pct": 58,
+        "charging": false,
+        "charge_minutes_remaining": null
+      },
+      "bin": {
+        "present": true,
+        "full": false
+      },
+      "mop": {
+        "supported": true,
+        "wetness_level": 2,
+        "wetness_name": "normal",
+        "pad_status": "unknown",
+        "clean_tank": {
+          "status": "low",
+          "level_pct": null
+        },
+        "waste_tank": {
+          "status": "unknown",
+          "level_pct": null
+        }
+      },
+      "error": {
+        "code": 37,
+        "name": "TANK_REFILL",
+        "active": true
+      },
+      "readiness": {
+        "code": 0,
+        "name": "Ready",
+        "ready": true
+      },
+      "position": {
+        "x_mm": -300,
+        "y_mm": 2100,
+        "heading_deg": 270,
+        "frame": "map"
+      },
+      "map": {
+        "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+        "pmap_version": 7,
+        "current_room": null,
+        "target_region_ids": null
+      }
+    }
+  },
+  {
+    "name": "paused",
+    "description": "Mission paused with empty error; flags bit0 bin full, notReady 13 BinFull; phase stop + cycle clean disambiguates paused from idle.",
+    "shadow": {
+      "state": {
+        "reported": {
+          "sku": "X705000",
+          "softwareVer": "p25-705+9.3.6",
+          "svcDeplId": "v011",
+          "cap": {
+            "binFullDetect": 2,
+            "oMode": 550,
+            "ppWetLvl": 3,
+            "pmaps": 9,
+            "pose": 2,
+            "scrub": 3,
+            "maps": 6,
+            "matter": 1,
+            "sched": 2
+          },
+          "digiCap": {
+            "appVer": 1,
+            "perspective3DMap": 1,
+            "timeline": 1
+          },
+          "pmaps": [
+            {
+              "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+              "pmap_version": 7
+            }
+          ],
+          "bin": {
+            "present": true,
+            "full": true
+          },
+          "dock": {
+            "state": 301
+          },
+          "cleanMissionStatus": {
+            "cycle": "clean",
+            "phase": "stop",
+            "batPct": 64,
+            "error": 0,
+            "mssnM": 6,
+            "expireM": -1,
+            "rechrgM": -1,
+            "sqft": 60,
+            "notReady": 13,
+            "flags": 5,
+            "pos": {
+              "theta": 90,
+              "point": {
+                "x": 400,
+                "y": 400
+              }
+            }
+          },
+          "tzName": "Europe/Paris",
+          "country": "FR"
+        }
+      },
+      "metadata": {
+        "reported": {
+          "cleanMissionStatus": {
+            "timestamp": 1797962350
+          },
+          "bin": {
+            "timestamp": 1797962350
+          },
+          "dock": {
+            "timestamp": 1797962350
+          }
+        }
+      },
+      "version": 406,
+      "timestamp": 1797962400
+    },
+    "last_command": {
+      "command": "start",
+      "params": {
+        "operatingMode": 2
+      },
+      "time": 1797962040,
+      "initiator": "cloud"
+    },
+    "expected": {
+      "available": true,
+      "activity": "paused",
+      "mission": {
+        "cycle": "clean",
+        "phase": "stop",
+        "elapsed_minutes": 6,
+        "recharge_minutes": null,
+        "expires_in_minutes": null,
+        "area_cleaned_sqft": 60,
+        "area_cleaned_m2": 5.6
+      },
+      "battery": {
+        "level_pct": 64,
+        "charging": false,
+        "charge_minutes_remaining": null
+      },
+      "bin": {
+        "present": true,
+        "full": true
+      },
+      "mop": {
+        "supported": true,
+        "wetness_level": null,
+        "wetness_name": null,
+        "pad_status": "unknown",
+        "clean_tank": {
+          "status": "unknown",
+          "level_pct": null
+        },
+        "waste_tank": {
+          "status": "unknown",
+          "level_pct": null
+        }
+      },
+      "error": {
+        "code": 0,
+        "name": "NO_ERROR",
+        "active": false
+      },
+      "readiness": {
+        "code": 13,
+        "name": "BinFull",
+        "ready": false
+      },
+      "position": {
+        "x_mm": 400,
+        "y_mm": 400,
+        "heading_deg": 90,
+        "frame": "map"
+      },
+      "map": {
+        "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+        "pmap_version": 7,
+        "current_room": null,
+        "target_region_ids": null
+      }
+    }
+  },
+  {
+    "name": "returning",
+    "description": "Mission finished, returning to dock (hmPostMsn), wetness eco from last start.",
+    "shadow": {
+      "state": {
+        "reported": {
+          "sku": "X705000",
+          "softwareVer": "p25-705+9.3.6",
+          "svcDeplId": "v011",
+          "cap": {
+            "binFullDetect": 2,
+            "oMode": 550,
+            "ppWetLvl": 3,
+            "pmaps": 9,
+            "pose": 2,
+            "scrub": 3,
+            "maps": 6,
+            "matter": 1,
+            "sched": 2
+          },
+          "digiCap": {
+            "appVer": 1,
+            "perspective3DMap": 1,
+            "timeline": 1
+          },
+          "pmaps": [
+            {
+              "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+              "pmap_version": 7
+            }
+          ],
+          "bin": {
+            "present": true,
+            "full": false
+          },
+          "dock": {
+            "state": 301
+          },
+          "cleanMissionStatus": {
+            "cycle": "clean",
+            "phase": "hmPostMsn",
+            "batPct": 47,
+            "error": 0,
+            "mssnM": 24,
+            "expireM": -1,
+            "rechrgM": -1,
+            "sqft": 320,
+            "notReady": 0,
+            "flags": 4,
+            "pos": {
+              "theta": 12,
+              "point": {
+                "x": 900,
+                "y": 1100
+              }
+            }
+          },
+          "tzName": "Europe/Paris",
+          "country": "FR"
+        }
+      },
+      "metadata": {
+        "reported": {
+          "cleanMissionStatus": {
+            "timestamp": 1797962380
+          },
+          "bin": {
+            "timestamp": 1797962380
+          },
+          "dock": {
+            "timestamp": 1797962380
+          }
+        }
+      },
+      "version": 407,
+      "timestamp": 1797962400
+    },
+    "last_command": {
+      "command": "start",
+      "params": {
+        "operatingMode": 6,
+        "padWetness": {
+          "disposable": 1,
+          "reusable": 1
+        }
+      },
+      "time": 1797959000,
+      "initiator": "cloud"
+    },
+    "expected": {
+      "available": true,
+      "activity": "returning",
+      "mission": {
+        "cycle": "clean",
+        "phase": "hmPostMsn",
+        "elapsed_minutes": 24,
+        "recharge_minutes": null,
+        "expires_in_minutes": null,
+        "area_cleaned_sqft": 320,
+        "area_cleaned_m2": 29.7
+      },
+      "battery": {
+        "level_pct": 47,
+        "charging": false,
+        "charge_minutes_remaining": null
+      },
+      "bin": {
+        "present": true,
+        "full": false
+      },
+      "mop": {
+        "supported": true,
+        "wetness_level": 1,
+        "wetness_name": "eco",
+        "pad_status": "unknown",
+        "clean_tank": {
+          "status": "unknown",
+          "level_pct": null
+        },
+        "waste_tank": {
+          "status": "unknown",
+          "level_pct": null
+        }
+      },
+      "error": {
+        "code": 0,
+        "name": "NO_ERROR",
+        "active": false
+      },
+      "readiness": {
+        "code": 0,
+        "name": "Ready",
+        "ready": true
+      },
+      "position": {
+        "x_mm": 900,
+        "y_mm": 1100,
+        "heading_deg": 12,
+        "frame": "map"
+      },
+      "map": {
+        "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+        "pmap_version": 7,
+        "current_room": null,
+        "target_region_ids": null
+      }
+    }
+  },
+  {
+    "name": "error_stuck",
+    "description": "Robot stuck mid-mission: phase stuck, error 1 ROBOT_STUCK, max wetness.",
+    "shadow": {
+      "state": {
+        "reported": {
+          "sku": "X705000",
+          "softwareVer": "p25-705+9.3.6",
+          "svcDeplId": "v011",
+          "cap": {
+            "binFullDetect": 2,
+            "oMode": 550,
+            "ppWetLvl": 3,
+            "pmaps": 9,
+            "pose": 2,
+            "scrub": 3,
+            "maps": 6,
+            "matter": 1,
+            "sched": 2
+          },
+          "digiCap": {
+            "appVer": 1,
+            "perspective3DMap": 1,
+            "timeline": 1
+          },
+          "pmaps": [
+            {
+              "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+              "pmap_version": 7
+            }
+          ],
+          "bin": {
+            "present": true,
+            "full": false
+          },
+          "dock": {
+            "state": 301
+          },
+          "cleanMissionStatus": {
+            "cycle": "clean",
+            "phase": "stuck",
+            "batPct": 52,
+            "error": 1,
+            "mssnM": 4,
+            "expireM": -1,
+            "rechrgM": -1,
+            "sqft": 30,
+            "notReady": 0,
+            "flags": 4,
+            "pos": {
+              "theta": 200,
+              "point": {
+                "x": -1200,
+                "y": 350
+              }
+            }
+          },
+          "tzName": "Europe/Paris",
+          "country": "FR"
+        }
+      },
+      "metadata": {
+        "reported": {
+          "cleanMissionStatus": {
+            "timestamp": 1797962370
+          },
+          "bin": {
+            "timestamp": 1797962370
+          },
+          "dock": {
+            "timestamp": 1797962370
+          }
+        }
+      },
+      "version": 408,
+      "timestamp": 1797962400
+    },
+    "last_command": {
+      "command": "start",
+      "params": {
+        "operatingMode": 6,
+        "padWetness": {
+          "disposable": 3,
+          "reusable": 3
+        }
+      },
+      "time": 1797962160,
+      "initiator": "cloud"
+    },
+    "expected": {
+      "available": true,
+      "activity": "error",
+      "mission": {
+        "cycle": "clean",
+        "phase": "stuck",
+        "elapsed_minutes": 4,
+        "recharge_minutes": null,
+        "expires_in_minutes": null,
+        "area_cleaned_sqft": 30,
+        "area_cleaned_m2": 2.8
+      },
+      "battery": {
+        "level_pct": 52,
+        "charging": false,
+        "charge_minutes_remaining": null
+      },
+      "bin": {
+        "present": true,
+        "full": false
+      },
+      "mop": {
+        "supported": true,
+        "wetness_level": 3,
+        "wetness_name": "max",
+        "pad_status": "unknown",
+        "clean_tank": {
+          "status": "unknown",
+          "level_pct": null
+        },
+        "waste_tank": {
+          "status": "unknown",
+          "level_pct": null
+        }
+      },
+      "error": {
+        "code": 1,
+        "name": "ROBOT_STUCK",
+        "active": true
+      },
+      "readiness": {
+        "code": 0,
+        "name": "Ready",
+        "ready": true
+      },
+      "position": {
+        "x_mm": -1200,
+        "y_mm": 350,
+        "heading_deg": 200,
+        "frame": "map"
+      },
+      "map": {
+        "pmap_id": "6f1c2a9e-3b7d-4c8e-9a10-2d5f7b8c9e01",
+        "pmap_version": 7,
+        "current_room": null,
+        "target_region_ids": null
+      }
+    }
+  },
+  {
+    "name": "cloud_config_only",
+    "description": "Shadow shape captured on v4 (X185040): cap/digiCap/sku/svcEndpoints only, no runtime keys. Must normalize to unavailable, not idle.",
+    "shadow": {
+      "state": {
+        "reported": {
+          "digiCap": {
+            "appVer": 1,
+            "cleaningProfiles": 2,
+            "ddAutomation": 1,
+            "perspective3DMap": 1,
+            "timeline": 1
+          },
+          "nsmip": 2,
+          "svcEndpoints": {
+            "svcDeplId": "v011"
+          },
+          "sku": "X705000",
+          "cap": {
+            "5ghz": 1,
+            "area": 1,
+            "autoevac": 2,
+            "binFullDetect": 2,
+            "bleLog": 1,
+            "carpetBoost": 3,
+            "dPause": 1,
+            "dSpot": 1,
+            "dnd": 1,
+            "dockComm": 1,
+            "expectingUserConf": 2,
+            "floorTypeDetect": 4,
+            "idl": 0,
+            "lang": 2,
+            "langOta": 2,
+            "lmap": 1,
+            "log": 2,
+            "maps": 6,
+            "matter": 1,
+            "mc": 3,
+            "multiPass": 1,
+            "ns": 1,
+            "oMode": 550,
+            "odoa": 1,
+            "ota": 3,
+            "p2maps": 3,
+            "pmaps": 9,
+            "pose": 2,
+            "ppWetLvl": 3,
+            "prov": 3,
+            "pw": 4,
+            "sched": 2,
+            "scrub": 3,
+            "suctionLvl": 4,
+            "svcConf": 1,
+            "tLine": 2,
+            "vmStrat": 3
+          },
+          "odoaMode": 0,
+          "schedHold": false
+        }
+      },
+      "metadata": {
+        "reported": {
+          "sku": {
+            "timestamp": 1797960000
+          },
+          "cap": {
+            "timestamp": 1797960000
+          },
+          "digiCap": {
+            "timestamp": 1797960000
+          }
+        }
+      },
+      "version": 21,
+      "timestamp": 1797962400
+    },
+    "last_command": null,
+    "expected": {
+      "available": false,
+      "activity": null,
+      "mission": null,
+      "battery": {
+        "level_pct": null,
+        "charging": null,
+        "charge_minutes_remaining": null
+      },
+      "bin": {
+        "present": null,
+        "full": null
+      },
+      "mop": {
+        "supported": true,
+        "wetness_level": null,
+        "wetness_name": null,
+        "pad_status": "unknown",
+        "clean_tank": {
+          "status": "unknown",
+          "level_pct": null
+        },
+        "waste_tank": {
+          "status": "unknown",
+          "level_pct": null
+        }
+      },
+      "error": {
+        "code": null,
+        "name": null,
+        "active": null
+      },
+      "readiness": {
+        "code": null,
+        "name": null,
+        "ready": null
+      },
+      "position": null,
+      "map": {
+        "pmap_id": null,
+        "pmap_version": null,
+        "current_room": null,
+        "target_region_ids": null
+      }
+    }
+  }
+]
