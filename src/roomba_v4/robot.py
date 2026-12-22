@@ -4,20 +4,58 @@ import json
 import time
 
 from .bridge import Bridge
+from .transport import RobotTransport
 
 
 class Robot:
-    """Control a Roomba v4 robot via the native MQTT bridge."""
+    """Control a Roomba v4 robot via the C bridge or pure-Python transport."""
 
-    def __init__(self, ip: str, blid: str, password: str):
+    def __init__(
+        self,
+        ip: str,
+        blid: str,
+        password: str,
+        transport: str = "bridge",
+        port: int = 8883,
+    ):
         self.ip = ip
         self.blid = blid
         self.password = password
-        self._bridge = Bridge()
+        self.port = port
+        mode = transport.lower() if isinstance(transport, str) else ""
+        if mode in ("bridge", "c"):
+            self._transport_mode = "bridge"
+            self._bridge = Bridge()
+            self._transport = None
+        elif mode in ("python", "py", "pure-python"):
+            self._transport_mode = "python"
+            self._bridge = None
+            self._transport = None
+        else:
+            raise ValueError("transport must be 'bridge' (default) or 'python'")
         self._connected = False
 
     def connect(self):
-        """Start the bridge and connect to the robot."""
+        """Start the transport and connect to the robot."""
+        if self._transport_mode == "python":
+            kwargs: dict[str, object] = {}
+            if self.port != 8883:
+                kwargs["port"] = self.port
+            transport = RobotTransport(self.ip, self.blid, self.password, **kwargs)
+            try:
+                transport.connect()
+            except (ConnectionError, OSError, TimeoutError, ValueError) as exc:
+                transport.disconnect()
+                raise ConnectionError(f"Failed to connect: {exc}") from exc
+            self._transport = transport
+            self._connected = True
+
+            # Subscribe to all topics for any state updates
+            transport.subscribe("#", qos=1)
+            shadow_topic = f"$aws/things/{self.blid}/#"
+            transport.subscribe(shadow_topic, qos=1)
+            return
+
         self._bridge.start()
         resp = self._bridge.send(f"CONNECT {self.ip} {self.blid} {self.password}")
         if not resp.startswith("OK"):
@@ -31,7 +69,11 @@ class Robot:
 
     def disconnect(self):
         """Disconnect from the robot."""
-        self._bridge.stop()
+        if self._transport is not None:
+            self._transport.disconnect()
+            self._transport = None
+        if self._bridge is not None:
+            self._bridge.stop()
         self._connected = False
 
     def _send_command(self, command: str, **extra):
@@ -44,6 +86,15 @@ class Robot:
             "initiator": "localApp",
             **extra,
         }
+        if self._transport is not None:
+            future = self._transport.publish("cmd", json.dumps(payload), qos=0)
+            if hasattr(future, "result"):
+                try:
+                    timeout = getattr(self._transport, "timeout", 5.0) + 2.0
+                    future.result(timeout=timeout)
+                except (ConnectionError, TimeoutError) as exc:
+                    raise ConnectionError(f"Failed to send command: {exc}") from exc
+            return
         self._bridge.send(f"PUB cmd {json.dumps(payload)}")
 
     def start(self, mop: bool = False, wetness: int = 2):
