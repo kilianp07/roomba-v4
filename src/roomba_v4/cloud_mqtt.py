@@ -464,6 +464,43 @@ def _resolve_datetime(value: Any) -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _collect_map_entries(reported: dict[str, Any]) -> list[dict[str, Any]]:
+    """Collect usable map entries from the ``pmaps`` / ``p2maps`` shadows."""
+    entries: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for key in ("pmaps", "p2maps"):
+        raw = reported.get(key)
+        if not isinstance(raw, list):
+            continue
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            entry_id = _as_str(entry.get("pmap_id")) or _as_str(entry.get("p2map_id"))
+            if entry_id is None or entry_id in seen_ids:
+                continue
+            seen_ids.add(entry_id)
+            entries.append(entry)
+    return entries
+
+
+def _extract_pmap_id(
+    reported: dict[str, Any],
+    command_name: str | None,
+    params: dict[str, Any],
+    map_entries: list[dict[str, Any]],
+) -> str | None:
+    """Resolve the active map id from the shadow or the last start command."""
+    pmap_id = _as_str(reported.get("pmap_id")) or _as_str(reported.get("p2map_id"))
+    if pmap_id is None and command_name == "start":
+        cmd_pmap = _as_str(params.get("pmap_id")) or _as_str(params.get("p2map_id"))
+        if cmd_pmap:
+            pmap_id = cmd_pmap
+    if pmap_id is None and len(map_entries) == 1:
+        entry = map_entries[0]
+        pmap_id = _as_str(entry.get("pmap_id")) or _as_str(entry.get("p2map_id"))
+    return pmap_id
+
+
 def _extract_shadow_parts(shadow: Any) -> tuple[dict[str, Any], dict[str, Any], Any]:
     """Return ``(reported, metadata_reported, timestamp)`` from a payload."""
 
@@ -592,6 +629,9 @@ def parse_shadow(
         reported.get("digiCap") if isinstance(reported.get("digiCap"), dict) else {}
     )
 
+    map_entries = _collect_map_entries(reported)
+    pmap_id = _extract_pmap_id(reported, command_name, params, map_entries)
+
     # -- identity and capabilities -----------------------------------------
     name = (
         _as_str(reported.get("name"))
@@ -617,11 +657,14 @@ def parse_shadow(
         wetness_levels = max(0, min(3, raw_wetness_levels))
 
     mopping = _gt_zero(cap.get("scrub")) or _gt_zero(cap.get("ppWetLvl"))
+    # V4/Prime map capability comes from p2map presence, not the legacy
+    # cap.pmaps flag (which stays unset/zero on these firmware builds).
+    persistent_maps = bool(pmap_id) or bool(map_entries) or _gt_zero(cap.get("p2maps"))
     capabilities = Capabilities(
         bin_full_detect=_gt_zero(cap.get("binFullDetect")),
         mopping=mopping,
         wetness_levels=wetness_levels,
-        persistent_maps=_gt_zero(cap.get("pmaps")),
+        persistent_maps=persistent_maps,
         pose=_gt_zero(cap.get("pose")),
         perspective_3d_map=_gt_zero(digi_cap.get("perspective3DMap")),
         timeline=_gt_zero(digi_cap.get("timeline")),
@@ -912,36 +955,9 @@ def parse_shadow(
             )
 
     # -- map / rooms -------------------------------------------------------
-    pmap_id: str | None = None
-    explicit_pmap = _as_str(reported.get("pmap_id"))
-    if explicit_pmap:
-        pmap_id = explicit_pmap
-    if pmap_id is None and command_name == "start":
-        cmd_pmap = _as_str(params.get("pmap_id")) or _as_str(params.get("p2map_id"))
-        if cmd_pmap:
-            pmap_id = cmd_pmap
-
-    maps_list = reported.get("pmaps")
-    if not isinstance(maps_list, list):
-        maps_list = (
-            reported.get("p2maps") if isinstance(reported.get("p2maps"), list) else []
-        )
-    normalized_maps: list[dict[str, Any]] = []
-    for entry in maps_list:
-        if not isinstance(entry, dict):
-            continue
-        entry_id = _as_str(entry.get("pmap_id")) or _as_str(entry.get("p2map_id"))
-        if entry_id is None:
-            continue
-        normalized_maps.append(entry)
-
-    if pmap_id is None and len(normalized_maps) == 1:
-        entry = normalized_maps[0]
-        pmap_id = _as_str(entry.get("pmap_id")) or _as_str(entry.get("p2map_id"))
-
     pmap_version: int | None = None
     if pmap_id is not None:
-        for entry in normalized_maps:
+        for entry in map_entries:
             entry_id = _as_str(entry.get("pmap_id")) or _as_str(entry.get("p2map_id"))
             if entry_id == pmap_id:
                 pmap_version = _as_int(entry.get("pmap_version"))

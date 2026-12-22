@@ -91,6 +91,48 @@ def test_f9_config_only_capabilities_and_no_invented_runtime():
     assert state.mop.supported is True
 
 
+def test_v4_persistent_maps_derives_from_p2map_id_not_legacy_pmaps():
+    shadow = {
+        "state": {
+            "reported": {
+                "sku": "X185040",
+                "cap": {"pmaps": 0},
+                "p2map_id": "TESTMAP-0000000000",
+            }
+        },
+        "timestamp": FIXED_OBSERVED,
+    }
+    state = parse_shadow(shadow, blid="X185040", observed_at=FIXED_OBSERVED)
+    assert state.robot.capabilities.persistent_maps is True
+    assert state.map.pmap_id == "TESTMAP-0000000000"
+
+    # Legacy-only cap.pmaps is not the V4/Prime map-capability signal.
+    legacy = copy.deepcopy(shadow)
+    del legacy["state"]["reported"]["p2map_id"]
+    legacy["state"]["reported"]["cap"]["pmaps"] = 9
+    legacy_state = parse_shadow(legacy, blid="X185040", observed_at=FIXED_OBSERVED)
+    assert legacy_state.robot.capabilities.persistent_maps is False
+
+
+def test_v4_persistent_maps_from_multiple_p2maps_entries():
+    shadow = {
+        "state": {
+            "reported": {
+                "sku": "X185040",
+                "cap": {},
+                "p2maps": [
+                    {"p2map_id": "map-a", "p2mapv_id": "v1"},
+                    {"p2map_id": "map-b", "p2mapv_id": "v2"},
+                ],
+            }
+        },
+        "timestamp": FIXED_OBSERVED,
+    }
+    state = parse_shadow(shadow, blid="X185040", observed_at=FIXED_OBSERVED)
+    assert state.robot.capabilities.persistent_maps is True
+    assert state.map.pmap_id is None
+
+
 def test_staleness_uses_runtime_metadata_and_can_expire():
     shadow = copy.deepcopy(FIXTURES[0]["shadow"])
     fresh = parse_shadow(

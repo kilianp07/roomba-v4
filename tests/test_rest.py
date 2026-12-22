@@ -85,3 +85,31 @@ class TestRestClient:
     def test_trailing_slash_stripped_from_base_url(self):
         client = RestClient("https://auth1.example.com/", FAKE_CREDS)
         assert client.base_url == "https://auth1.example.com"
+
+    def test_p2maps_rooms_metadata_is_passed_through_tolerantly(self):
+        # Real rooms_metadata key names are not confirmed live; the client must
+        # not assume/hard-code guesses and should preserve unknown shapes.
+        payload = {
+            "p2map_id": "TESTMAP-0000000000",
+            "name": "Cartographie 1",
+            "state": "active",
+            "visible": True,
+            "rooms_metadata": [
+                {
+                    "room_id": "101",
+                    "room_metadata": {
+                        "name": "Kitchen",
+                        "region_type": 2,
+                        "unknown_future_key": {"nested": 1},
+                    },
+                },
+                {"room_id": "102", "room_metadata": {}},
+            ],
+        }
+        client = RestClient("https://auth1.example.com", FAKE_CREDS)
+        with patch("roomba_v4.rest.urllib.request.urlopen") as mock:
+            mock.return_value = _mock_urlopen(
+                [payload],
+            )
+            result = client.get("/v1/p2maps?robotId=X185040&visible=true")
+        assert result == [payload]
