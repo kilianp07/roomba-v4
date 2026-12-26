@@ -28,7 +28,9 @@ def over(dst, src, alpha):
     return tuple(round(d + (s - d) * alpha) for d, s in zip(dst, src))
 
 
-def rounded_rect_cov(px: float, py: float, size: float, half: float, rad: float) -> float:
+def rounded_rect_cov(
+    px: float, py: float, size: float, half: float, rad: float
+) -> float:
     hx = abs(px - size / 2) - (half - rad)
     hy = abs(py - size / 2) - (half - rad)
     dist = math.hypot(max(hx, 0.0), max(hy, 0.0)) + min(max(hx, hy), 0.0) - rad
@@ -52,7 +54,7 @@ def render(size: int) -> bytes:
             if c > 0:
                 r, g, b, a = (*BG, 255)
             # robot disc: light ring, dark body, accent core, top sensor dot
-            for (ox, oy, rad, col) in (
+            for ox, oy, rad, col in (
                 (0.0, 0.02, 0.31, LIGHT),
                 (0.0, 0.02, 0.245, BG),
                 (0.0, 0.02, 0.165, ACCENT),
@@ -63,7 +65,12 @@ def render(size: int) -> bytes:
                     base = (r, g, b)
                     nr, ng, nb = over(base, col, c2)
                     r, g, b = nr, ng, nb
-                    a = max(a, 255 * c2 if col == LIGHT and ox == 0.0 and oy == -0.285 else 255)
+                    a = max(
+                        a,
+                        255 * c2
+                        if col == LIGHT and ox == 0.0 and oy == -0.285
+                        else 255,
+                    )
             row += bytes((int(r), int(g), int(b), int(a)))
         rows.append(bytes(row))
     return b"".join(rows)
