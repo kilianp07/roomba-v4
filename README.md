@@ -1,15 +1,31 @@
-# roomba-v4
+# Vacufy
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/header-dark.png">
+  <img src="assets/brand/header-light.png" alt="Vacufy — Home Assistant integration for iRobot v4 robots" width="640">
+</picture>
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kilianp07&repository=roomba-v4&category=integration)
+[![CI](https://github.com/kilianp07/roomba-v4/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kilianp07/roomba-v4/actions/workflows/ci.yml)
 
-Python CLI and Home Assistant integration for iRobot Roomba robots that use the
-v4 cloud protocol (e.g. Roomba Combo Max 705, model X185040).
+Python CLI and Home Assistant integration for iRobot Roomba robots on the v4
+cloud protocol (e.g. Roomba Combo Max 705, model X185040). The `vacufy` Home
+Assistant integration is **cloud-only** and requires an iRobot Home account
+(e-mail + password) and internet access, with no local-only mode. The
+repository, Python package and CLI remain `roomba-v4`; local MQTT control is
+CLI-only and works only on robots that still expose port 8883.
 
-> **Home Assistant integration: cloud-only.** The `vacufy` integration in
-> `custom_components/` talks to the iRobot cloud and requires internet access
-> plus an iRobot Home account (e-mail + password). It has no local-only mode.
-> The CLI's local control described below is separate from the Home Assistant
-> integration. See [docs/ha-install.md](docs/ha-install.md).
+Not affiliated with iRobot Corporation.
+
+## What works / What doesn't
+
+| What works | What doesn't |
+|---|---|
+| **Home Assistant integration** (`vacufy`, cloud-only, HA 2026.2.0+): one vacuum entity with start/resume, pause, stop, dock and locate; battery, phase, error, mission, cloud/stale and bin sensors; cleaning mode and suction selects. | **No local-only Home Assistant mode.** The integration uses the iRobot cloud (AWS IoT Core MQTT over WSS and the REST API) and requires internet access. |
+| **Multiple robots:** one config entry per robot; repeat the setup flow for each additional robot. | **No map entities yet.** Cleaning one mapped room is available only through the `vacufy.clean_room` service. |
+| **Cloud CLI:** `cloud-mqtt` monitors device shadows; `getpassword` fetches the robot MQTT password through your iRobot Home account. | `bin_full` is only reported on models that expose a bin-full detector. |
+| **Local CLI:** discovery, BLID retrieval, `start` (vacuum / mop), stop, dock, pause and resume over local MQTT when port 8883 is open. | Tested v4 hardware (Roomba Combo Max 705, model X185040) has port 8883 closed; local control does not work on it. |
+| **Diagnostics** redact credentials, the robot BLID and composite identifiers derived from the BLID. | Local MQTT has no state feedback (command-only), and the bridge handles one connection at a time. |
 
 ## Why
 
@@ -159,8 +175,6 @@ robot BLID and composite identifiers derived from the BLID.
 
 Manual installation, the full entity list, and troubleshooting:
 [docs/ha-install.md](docs/ha-install.md).
-
-Not affiliated with iRobot Corporation.
 
 ## Configuration
 
