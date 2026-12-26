@@ -1,10 +1,22 @@
 # roomba-v4
 
-Local control of iRobot Roomba v4 protocol robots (Combo Max 705 and similar) without cloud dependencies.
+Python CLI and Home Assistant integration for iRobot Roomba robots that use the
+v4 cloud protocol (e.g. Roomba Combo Max 705, model X185040).
+
+> **Home Assistant integration: cloud-only.** The `roomba_v4` integration in
+> `custom_components/` talks to the iRobot cloud and requires internet access
+> plus an iRobot Home account (e-mail + password). It has no local-only mode.
+> The CLI's local control described below is separate from the Home Assistant
+> integration. See [docs/ha-install.md](docs/ha-install.md).
 
 ## Why
 
-iRobot's v4 protocol (used in newer models like the Combo Max) has no open-source support. The official app requires cloud connectivity. This project reverse-engineers the local MQTT-over-TLS protocol so you can control your robot entirely on your LAN.
+iRobot's v4 protocol (used in newer models like the Combo Max) has no
+open-source support. This project reverse-engineers the cloud API/MQTT path and
+the local MQTT-over-TLS protocol; see [docs/v4-api.md](docs/v4-api.md).
+On tested v4 hardware (Combo Max 705, model X185040) the local MQTT port 8883
+is closed (connection refused) and the robot is controlled through the iRobot
+cloud. Local CLI control only works on robots that still expose port 8883.
 
 ## Prerequisites
 
@@ -109,12 +121,38 @@ roomba-v4 resume             # Resume paused mission
 Credentials can also be passed as arguments:
 
 ```bash
-roomba-v4 start --ip 192.0.2.100 --blid XXXX --password ":1:..."
+roomba-v4 start --ip 192.0.2.100 --blid XXXX --password '<redacted-secret>'
 ```
 
 ## Home Assistant
 
-An integration for Home Assistant is included in `custom_components/roomba_v4` (metadata in `hacs.json` for HACS custom repositories). It uses the iRobot cloud account (e-mail + password) and exposes robot state plus basic commands (start, pause, resume, stop, dock, find). Cleaning by room and map entities are not available yet. Step-by-step setup and known limitations: [docs/ha-install.md](docs/ha-install.md).
+**The Home Assistant integration is cloud-only** and requires Home Assistant
+**2026.2.0 or newer**. It uses your iRobot Home account (e-mail + password),
+connects to the iRobot cloud (AWS IoT Core MQTT over WSS and the REST API), and
+requires internet access. There is no local-only mode. This is separate from the
+CLI's local control described above.
+
+The integration exposes one vacuum entity (activity and commands), battery,
+phase, error and mission sensors, cloud/stale/bin binary sensors (bin full only
+on models that report a bin-full detector), and cleaning mode and suction level
+selects. Commands are start (also resumes from pause), pause, stop, return to
+dock and locate. Cleaning by room and map entities are not available yet.
+
+### HACS installation (custom repository)
+
+1. In Home Assistant, open **HACS → Integrations**.
+2. Open the menu (**⋮** top right) and choose **Custom repositories**.
+3. Enter `https://github.com/kilianp07/roomba-v4` and select category
+   **Integration**, then click **Add**.
+4. Find **Roomba v4** in HACS and click **Install** (or **Download**).
+5. Restart Home Assistant (**Settings → System → Restart**).
+6. Go to **Settings → Devices & services → Add integration**, search for
+   **Roomba v4**, and sign in with your iRobot Home e-mail and password.
+7. If the account has several robots, pick the robot to add. Repeat steps 6–7
+   for each additional robot: one config entry controls exactly one robot.
+
+Manual installation, the full entity list, and troubleshooting:
+[docs/ha-install.md](docs/ha-install.md).
 
 Not affiliated with iRobot Corporation.
 
