@@ -23,7 +23,9 @@ def test_manifest_matches_spec():
     assert manifest["domain"] == "vacufy"
     assert manifest["name"] == "Vacufy"
     assert manifest["codeowners"] == ["@kilianp07"]
+    assert manifest["categories"] == ["appliances_cleaning.cleaning"]
     assert manifest["config_flow"] is True
+    assert manifest["connectivity"] == ["cloud"]
     assert manifest["iot_class"] == "cloud_push"
     assert manifest["requirements"] == ["paho-mqtt>=2.0", "botocore>=1.30"]
     assert manifest["version"] == "0.3.0"
