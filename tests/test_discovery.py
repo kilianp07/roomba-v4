@@ -76,7 +76,7 @@ class TestDiscover:
         # Broadcast succeeded: no directed /24 sweep packets.
         assert sock.sendto.call_count == 2
 
-    @patch("roomba_v4.discovery._get_subnet_broadcast", return_value="192.168.3.255")
+    @patch("roomba_v4.discovery._get_subnet_broadcast", return_value="192.168.1.255")
     @patch("roomba_v4.discovery.socket.socket")
     def test_discover_falls_back_to_directed_unicast_sweep(
         self, mock_socket_cls, _mock_bc, sample_discovery_response
@@ -86,21 +86,21 @@ class TestDiscover:
         # Broadcast phase times out; sweep gets one reply from .180.
         sock.recvfrom.side_effect = [
             TimeoutError(),
-            (sample_discovery_response, ("192.168.3.180", 5678)),
+            (sample_discovery_response, ("192.168.1.180", 5678)),
             TimeoutError(),
         ]
 
         robots = discover(timeout=1.0)
 
         assert len(robots) == 1
-        assert robots[0]["ip"] == "192.168.3.180"
+        assert robots[0]["ip"] == "192.168.1.180"
         assert robots[0]["blid"] == "AABBCCDD"
 
         calls = [c[0] for c in sock.sendto.call_args_list]
-        assert (b"irobotmcs", ("192.168.3.255", 5678)) in calls
+        assert (b"irobotmcs", ("192.168.1.255", 5678)) in calls
         assert (b"irobotmcs", ("255.255.255.255", 5678)) in calls
         expected_sweep = {
-            (b"irobotmcs", (f"192.168.3.{host}", 5678)) for host in range(1, 255)
+            (b"irobotmcs", (f"192.168.1.{host}", 5678)) for host in range(1, 255)
         }
         assert expected_sweep.issubset(set(calls))
         assert sock.sendto.call_count == 2 + 254
@@ -108,7 +108,7 @@ class TestDiscover:
             0 <= call.args[0] <= 1.0 for call in sock.settimeout.mock_calls if call.args
         )
 
-    @patch("roomba_v4.discovery._get_subnet_broadcast", return_value="192.168.3.255")
+    @patch("roomba_v4.discovery._get_subnet_broadcast", return_value="192.168.1.255")
     @patch("roomba_v4.discovery.socket.socket")
     def test_discover_sweep_timeout_is_bounded(self, mock_socket_cls, _mock_bc):
         sock = MagicMock()
