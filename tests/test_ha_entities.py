@@ -85,10 +85,12 @@ async def test_initial_entity_states(hass, monkeypatch):
     cleaning_mode = hass.states.get(_id("select", "cleaning_mode"))
     assert cleaning_mode.state == "vacuum"
     assert cleaning_mode.attributes["options"] == ["vacuum", "mop", "vac_then_mop"]
+    assert cleaning_mode.attributes["assumed_state"] is True
 
     suction = hass.states.get(_id("select", "suction_level"))
     assert suction.state == "1"
     assert suction.attributes["options"] == ["1", "2", "3", "4"]
+    assert suction.attributes["assumed_state"] is True
 
 
 async def test_push_updates_entities(hass, monkeypatch):

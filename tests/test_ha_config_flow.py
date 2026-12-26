@@ -12,6 +12,10 @@ pytest.importorskip("homeassistant")
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorType,
+)
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 import custom_components.roomba_v4 as component
@@ -226,3 +230,99 @@ async def test_reauth_invalid_auth_shows_error(hass, monkeypatch):
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "reauth_confirm"
     assert result["errors"] == {"base": "invalid_auth"}
+
+
+def _field_selector(result, field: str):
+    schema = result["data_schema"].schema
+    for key, selector in (
+        (getattr(key, "schema", key), value) for key, value in schema.items()
+    ):
+        if key == field:
+            return selector
+    raise AssertionError(f"field {field!r} not in form schema")
+
+
+async def test_user_form_uses_email_and_password_selectors(hass):
+    result = await _start_user_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+
+    email = _field_selector(result, "email")
+    assert isinstance(email, TextSelector)
+    assert email.config["type"] == TextSelectorType.EMAIL
+    assert email.config["autocomplete"] == "username"
+
+    password = _field_selector(result, "password")
+    assert isinstance(password, TextSelector)
+    assert password.config["type"] == TextSelectorType.PASSWORD
+
+
+async def test_reauth_form_uses_email_and_password_selectors(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry.add_to_hass(hass)
+
+    result = await entry.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+
+    email = _field_selector(result, "email")
+    assert isinstance(email, TextSelector)
+    assert email.config["type"] == TextSelectorType.EMAIL
+    assert email.config["autocomplete"] == "username"
+
+    password = _field_selector(result, "password")
+    assert isinstance(password, TextSelector)
+    assert password.config["type"] == TextSelectorType.PASSWORD
+
+
+async def test_robot_choice_unknown_robot_uses_dedicated_error(hass, monkeypatch):
+    def fake_login(email, password):
+        return [dict(ROBOT_A), dict(ROBOT_B)], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await _start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["step_id"] == "robot"
+
+    # Home Assistant validates the form schema before calling the step, so an
+    # unknown BLID can only reach the branch when the account changed between
+    # rendering the list and submitting the choice. Drive the step directly to
+    # cover the stale-selection path.
+    flow = hass.config_entries.flow._progress[result["flow_id"]]
+    result = await flow.async_step_robot({"blid": "000000000000000000000000000000FF"})
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "robot"
+    assert result["errors"] == {"blid": "unknown_robot"}
+
+
+async def test_reauth_aborts_when_robot_left_the_account(hass, monkeypatch):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry.add_to_hass(hass)
+
+    def fake_login(email, password):
+        return [dict(ROBOT_B)], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "robot_not_found"
+    assert entry.data["blid"] == BLID_A

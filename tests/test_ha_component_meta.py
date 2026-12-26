@@ -39,10 +39,15 @@ def test_strings_and_english_translations_are_identical():
 def test_required_translation_sections_exist():
     strings = json.loads((COMPONENT_DIR / "strings.json").read_text(encoding="utf-8"))
     assert {"user", "robot", "reauth_confirm"} <= set(strings["config"]["step"])
-    assert {"invalid_auth", "cannot_connect"} <= set(strings["config"]["error"])
-    assert {"already_configured", "no_robots_found", "reauth_successful"} <= set(
-        strings["config"]["abort"]
+    assert {"invalid_auth", "cannot_connect", "unknown_robot"} <= set(
+        strings["config"]["error"]
     )
+    assert {
+        "already_configured",
+        "no_robots_found",
+        "reauth_successful",
+        "robot_not_found",
+    } <= set(strings["config"]["abort"])
     entity = strings["entity"]
     assert {"battery", "phase", "error", "mission"} <= set(entity["sensor"])
     assert {
@@ -52,3 +57,14 @@ def test_required_translation_sections_exist():
         "bin_present",
     } <= set(entity["binary_sensor"])
     assert {"cleaning_mode", "suction_level"} <= set(entity["select"])
+
+
+def test_suction_level_states_are_translated():
+    strings = json.loads((COMPONENT_DIR / "strings.json").read_text(encoding="utf-8"))
+    states = strings["entity"]["select"]["suction_level"]["state"]
+    assert states == {
+        "1": "Quiet",
+        "2": "Standard",
+        "3": "Strong",
+        "4": "Max",
+    }
