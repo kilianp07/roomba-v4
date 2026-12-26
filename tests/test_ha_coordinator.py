@@ -3,21 +3,31 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime
 
 import pytest
 
 pytest.importorskip("pytest_homeassistant_custom_component")
 pytest.importorskip("homeassistant")
 
+import custom_components.roomba_v4 as component
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.roomba_v4 import coordinator as coordinator_module
-from custom_components.roomba_v4.const import DOMAIN
+from custom_components.roomba_v4.const import (
+    DOMAIN,
+    RELOGIN_RETRY_SECONDS,
+)
 from custom_components.roomba_v4.coordinator import RoombaV4Coordinator
+from custom_components.roomba_v4.lib import cloud
+from custom_components.roomba_v4.lib.cloud import CloudError
 
 from .ha_support import (
     BLID_A,
+    EMAIL,
     IOT_CREDS,
     ROBOT_A,
     FakeCloudMQTT,
@@ -32,17 +42,51 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     yield
 
 
-def _make_coordinator(hass, monkeypatch, *, initial_state=None, rest_fail=False):
+class ConnectionAwareFakeCloudMQTT(FakeCloudMQTT):
+    """FakeCloudMQTT that exposes connection callbacks and a public state."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.connection_callbacks: list = []
+
+    @property
+    def connected(self) -> bool:
+        return self._connected
+
+    def add_connection_callback(self, callback) -> None:
+        if callback not in self.connection_callbacks:
+            self.connection_callbacks.append(callback)
+
+    def remove_connection_callback(self, callback) -> None:
+        if callback in self.connection_callbacks:
+            self.connection_callbacks.remove(callback)
+
+    def set_connected(self, connected: bool) -> None:
+        self._connected = connected
+        for callback in list(self.connection_callbacks):
+            callback(connected)
+
+
+def _make_coordinator(
+    hass,
+    monkeypatch,
+    *,
+    initial_state=None,
+    rest_fail=False,
+    client_cls=FakeCloudMQTT,
+    iot_creds=None,
+):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=BLID_A,
         title="Test Roomba",
         data=entry_data(ROBOT_A),
     )
+    credentials = dict(IOT_CREDS if iot_creds is None else iot_creds)
     coordinator = RoombaV4Coordinator(
-        hass, entry, robot=dict(ROBOT_A), iot_creds=dict(IOT_CREDS)
+        hass, entry, robot=dict(ROBOT_A), iot_creds=credentials
     )
-    client = FakeCloudMQTT(dict(IOT_CREDS), robots=[ROBOT_A])
+    client = client_cls(credentials, robots=[ROBOT_A])
     client._state = initial_state
     client.reported = {"nMssn": 42}
     coordinator.attach_client(client)
@@ -65,6 +109,7 @@ async def test_start_seeds_initial_state_and_rooms(hass, monkeypatch):
     await coordinator.async_start()
 
     assert coordinator.data is state
+    assert coordinator.config_entry is entry
     assert coordinator.cloud_connected is True
     assert coordinator.blid == BLID_A
     assert coordinator.last_state_at is not None
@@ -87,6 +132,91 @@ async def test_start_connect_timeout_raises_not_ready(hass, monkeypatch):
 
     with pytest.raises(ConfigEntryNotReady):
         await coordinator.async_start()
+    assert client.disconnected is True
+
+
+async def test_start_wait_timeout_disconnects_client(hass, monkeypatch):
+    _entry, coordinator, client = _make_coordinator(hass, monkeypatch)
+    monkeypatch.setattr(client, "wait_connected", lambda timeout=5.0: False)
+
+    with pytest.raises(ConfigEntryNotReady):
+        await coordinator.async_start()
+    assert client.connect_calls == 1
+    assert client.disconnected is True
+
+
+async def test_start_connect_exception_disconnects_client(hass, monkeypatch):
+    _entry, coordinator, client = _make_coordinator(hass, monkeypatch)
+
+    def broken_connect(debug=False):
+        raise OSError("socket down")
+
+    monkeypatch.setattr(client, "connect", broken_connect)
+
+    with pytest.raises(ConfigEntryNotReady):
+        await coordinator.async_start()
+    assert client.disconnected is True
+
+
+async def test_setup_forward_failure_shuts_down_client(hass, monkeypatch):
+    state = make_state()
+    holder: dict[str, FakeCloudMQTT] = {}
+
+    def client_factory(iot_creds, robots=None, on_state=None, **kwargs):
+        client = FakeCloudMQTT(iot_creds, robots=robots, on_state=on_state, **kwargs)
+        client._state = state
+        holder["client"] = client
+        return client
+
+    def fake_login(email, password):
+        assert email == EMAIL
+        return [dict(ROBOT_A)], dict(IOT_CREDS)
+
+    async def failing_forward(entry, platforms):
+        raise RuntimeError("platform setup failed")
+
+    monkeypatch.setattr(component, "CloudMQTT", client_factory)
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+    monkeypatch.setattr(FakeRestClient, "error", None)
+    monkeypatch.setattr(coordinator_module, "RestClient", FakeRestClient)
+    monkeypatch.setattr(
+        hass.config_entries, "async_forward_entry_setups", failing_forward
+    )
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry.add_to_hass(hass)
+
+    with pytest.raises(RuntimeError):
+        await component.async_setup_entry(hass, entry)
+    assert entry.runtime_data is None
+    assert holder["client"].disconnected is True
+    assert holder["client"].removed_callback is True
+
+
+async def test_setup_invalid_cloud_json_retries(hass, monkeypatch):
+    def fake_login(email, password):
+        raise CloudError(
+            "Failed to fetch discovery endpoints: Invalid JSON response",
+            auth_failed=False,
+        )
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id) is False
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
 
 
 async def test_start_seed_timeout_sets_unavailable_placeholder(hass, monkeypatch):
@@ -238,11 +368,224 @@ async def test_stale_flag_uses_receive_time(hass, monkeypatch):
     await coordinator.async_start()
     assert coordinator.is_stale is False
 
-    coordinator._last_state_at = time.time() - coordinator.stale_after - 5
+    coordinator._last_state_at = time.monotonic() - coordinator.stale_after - 5
     assert coordinator.is_stale is True
 
-    coordinator._last_state_at = time.time()
+    coordinator._last_state_at = time.monotonic()
     assert coordinator.is_stale is False
+
+
+async def test_update_data_returns_current_or_raises_when_empty(hass, monkeypatch):
+    _entry, coordinator, client = _make_coordinator(
+        hass, monkeypatch, initial_state=make_state()
+    )
+    await coordinator.async_start()
+
+    assert await coordinator._async_update_data() is coordinator.data
+
+    coordinator.data = None
+    client._state = None
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+    client._state = make_state(bat_pct=33)
+    state = await coordinator._async_update_data()
+    assert state.battery.level_pct == 33
+
+
+async def test_synthetic_command_state_does_not_refresh_freshness(hass, monkeypatch):
+    _entry, coordinator, _client = _make_coordinator(
+        hass, monkeypatch, initial_state=make_state()
+    )
+    await coordinator.async_start()
+    baseline = time.monotonic() - coordinator.stale_after - 10
+    coordinator._last_state_at = baseline
+
+    synthetic = make_state(bat_pct=55)
+    coordinator.on_state_from_client(synthetic, from_push=False)
+    await hass.async_block_till_done()
+
+    assert coordinator.data is synthetic
+    assert coordinator._last_state_at == baseline
+
+    pushed = make_state(bat_pct=66)
+    coordinator.on_state_from_client(pushed, from_push=True)
+    await hass.async_block_till_done()
+
+    assert coordinator.data is pushed
+    assert coordinator._last_state_at > baseline
+
+
+async def test_connection_loss_notifies_listeners_and_schedules_recovery(
+    hass, monkeypatch
+):
+    scheduled = []
+
+    def fake_call_later(hass_obj, delay, action):
+        scheduled.append((delay, action))
+        return lambda: None
+
+    monkeypatch.setattr(coordinator_module, "async_call_later", fake_call_later)
+    _entry, coordinator, client = _make_coordinator(
+        hass,
+        monkeypatch,
+        initial_state=make_state(),
+        client_cls=ConnectionAwareFakeCloudMQTT,
+    )
+    await coordinator.async_start()
+    listened = []
+    coordinator.async_add_listener(lambda: listened.append(coordinator.cloud_connected))
+
+    client.set_connected(False)
+    await hass.async_block_till_done()
+
+    assert listened and listened[-1] is False
+    assert scheduled
+    assert scheduled[-1][0] == RELOGIN_RETRY_SECONDS
+
+    client.set_connected(True)
+    await hass.async_block_till_done()
+    assert listened[-1] is True
+    await coordinator.async_shutdown()
+
+
+async def test_connection_loss_during_startup_does_not_schedule_recovery(
+    hass, monkeypatch
+):
+    scheduled = []
+
+    def fake_call_later(hass_obj, delay, action):
+        scheduled.append((delay, action))
+        return lambda: None
+
+    monkeypatch.setattr(coordinator_module, "async_call_later", fake_call_later)
+    _entry, coordinator, client = _make_coordinator(
+        hass,
+        monkeypatch,
+        initial_state=make_state(),
+        client_cls=ConnectionAwareFakeCloudMQTT,
+    )
+    client.connect_fails = True
+    client.set_connected(False)
+
+    with pytest.raises(ConfigEntryNotReady):
+        await coordinator.async_start()
+    await hass.async_block_till_done()
+    assert scheduled == []
+
+
+async def test_token_expiry_schedules_preventive_reload(hass, monkeypatch):
+    scheduled = []
+
+    def fake_call_later(hass_obj, delay, action):
+        scheduled.append((delay, action))
+        return lambda: None
+
+    monkeypatch.setattr(coordinator_module, "async_call_later", fake_call_later)
+    iot_creds = {**IOT_CREDS, "token_expires_ts": time.time() + 1000}
+    entry, coordinator, _client = _make_coordinator(
+        hass,
+        monkeypatch,
+        initial_state=make_state(),
+        iot_creds=iot_creds,
+    )
+    await coordinator.async_start()
+
+    assert len(scheduled) == 1
+    delay, action = scheduled[0]
+    assert 0 < delay <= 700.5
+
+    reloads = []
+    monkeypatch.setattr(
+        hass.config_entries,
+        "async_schedule_reload",
+        lambda entry_id: reloads.append(entry_id),
+    )
+    action(datetime.now())
+    assert reloads == [entry.entry_id]
+
+
+async def test_renew_session_starts_reauth_on_invalid_credentials(hass, monkeypatch):
+    entry, coordinator, _client = _make_coordinator(
+        hass, monkeypatch, initial_state=make_state()
+    )
+    entry.add_to_hass(hass)
+
+    def fake_login(email, password):
+        raise CloudError("Gigya login failed: bad credentials", auth_failed=True)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    await coordinator.async_renew_session()
+    await hass.async_block_till_done()
+
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert any(
+        flow["context"].get("source") == "reauth"
+        and flow["context"].get("entry_id") == entry.entry_id
+        for flow in flows
+    )
+
+
+async def test_renew_session_reloads_on_success_and_reauth_when_robot_gone(
+    hass, monkeypatch
+):
+    entry, coordinator, _client = _make_coordinator(
+        hass, monkeypatch, initial_state=make_state()
+    )
+    entry.add_to_hass(hass)
+    reloads = []
+    monkeypatch.setattr(
+        hass.config_entries,
+        "async_schedule_reload",
+        lambda entry_id: reloads.append(entry_id),
+    )
+    monkeypatch.setattr(
+        cloud,
+        "fetch_robot_credentials",
+        lambda email, password: ([dict(ROBOT_A)], dict(IOT_CREDS)),
+    )
+
+    await coordinator.async_renew_session()
+    assert reloads == [entry.entry_id]
+
+    monkeypatch.setattr(
+        cloud,
+        "fetch_robot_credentials",
+        lambda email, password: ([], dict(IOT_CREDS)),
+    )
+    await coordinator.async_renew_session()
+    await hass.async_block_till_done()
+
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert any(
+        flow["context"].get("source") == "reauth"
+        and flow["context"].get("entry_id") == entry.entry_id
+        for flow in flows
+    )
+
+
+async def test_renew_session_reschedules_on_transient_failure(hass, monkeypatch):
+    scheduled = []
+    monkeypatch.setattr(
+        coordinator_module,
+        "async_call_later",
+        lambda hass_obj, delay, action: (
+            scheduled.append((delay, action)) or (lambda: None)
+        ),
+    )
+    _entry, coordinator, _client = _make_coordinator(
+        hass, monkeypatch, initial_state=make_state()
+    )
+
+    def fake_login(email, password):
+        raise CloudError("Network error contacting discovery", auth_failed=False)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+    await coordinator.async_renew_session()
+
+    assert scheduled
+    assert scheduled[-1][0] == RELOGIN_RETRY_SECONDS
 
 
 async def test_shutdown_disconnects_and_ignores_late_callbacks(hass, monkeypatch):

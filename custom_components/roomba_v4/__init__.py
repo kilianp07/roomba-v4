@@ -54,10 +54,16 @@ async def async_setup_entry(
     coordinator = RoombaV4Coordinator(hass, entry, robot=robot, iot_creds=iot_creds)
     client = CloudMQTT(iot_creds, robots=[robot])
     coordinator.attach_client(client)
-    await coordinator.async_start()
-
-    entry.runtime_data = coordinator
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        await coordinator.async_start()
+        unsub_freshness = coordinator.start_freshness_timer()
+        entry.runtime_data = coordinator
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except Exception:
+        entry.runtime_data = None
+        await coordinator.async_shutdown()
+        raise
+    entry.async_on_unload(unsub_freshness)
     return True
 
 
@@ -65,7 +71,9 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: ConfigEntry[RoombaV4Coordinator]
 ) -> bool:
     """Unload platforms and cleanly stop the paho thread."""
+    coordinator = getattr(entry, "runtime_data", None)
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unloaded:
-        await entry.runtime_data.async_shutdown()
+    if unloaded and coordinator is not None:
+        await coordinator.async_shutdown()
+        entry.runtime_data = None
     return unloaded

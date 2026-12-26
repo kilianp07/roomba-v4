@@ -34,6 +34,12 @@ CONF_HTTP_BASE_AUTH = "http_base_auth"
 CONNECT_TIMEOUT = 10.0
 SEED_TIMEOUT = 5.0
 STALE_AFTER_SECONDS = 300.0
+# How often the coordinator re-evaluates staleness while no pushes arrive.
+FRESHNESS_RECHECK_INTERVAL = 30.0
+# Renew cloud credentials this long before the IoT token expires.
+TOKEN_REFRESH_MARGIN = 300.0
+# Delay before retrying a cloud login after an MQTT connection loss.
+RELOGIN_RETRY_SECONDS = 5.0
 
 # Operating modes accepted in RoutineCommand payloads (validated live: 2).
 OPERATING_MODE_VACUUM = 2
@@ -117,6 +123,11 @@ def find_robot(robots: list[dict], blid: str) -> dict | None:
 
 def classify_cloud_error(exc: Exception) -> str:
     """Map a login/fetch exception to a config-flow error key."""
+    auth_failed = getattr(exc, "auth_failed", None)
+    if auth_failed is True:
+        return "invalid_auth"
+    if auth_failed is False:
+        return "cannot_connect"
     text = str(exc).lower()
     if "gigya login failed" in text or "irobot login failed" in text:
         return "invalid_auth"

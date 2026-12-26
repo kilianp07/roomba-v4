@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import timedelta
 
 import pytest
 
@@ -10,12 +11,18 @@ pytest.importorskip("pytest_homeassistant_custom_component")
 pytest.importorskip("homeassistant")
 
 from homeassistant.components.vacuum import VacuumEntityFeature
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.roomba_v4.const import FRESHNESS_RECHECK_INTERVAL
+
+from . import ha_support
 from .ha_support import (
     BLID_A,
     BLID_B,
     ROBOT_A,
     ROBOT_B,
+    FakeCloudMQTT,
     make_state,
     setup_component,
 )
@@ -115,12 +122,21 @@ async def test_push_updates_entities(hass, monkeypatch):
     assert hass.states.get(_id("binary_sensor", "bin_full")).state == "on"
 
 
-async def test_bin_full_only_exposed_when_detector_available(hass, monkeypatch):
+async def test_bin_full_exists_and_follows_reported_capability(hass, monkeypatch):
     state = make_state(bin_full_detect=0, bin_full=None)
-    await setup_component(hass, monkeypatch, state=state)
+    entry, client = await setup_component(hass, monkeypatch, state=state)
 
-    assert hass.states.get(_id("binary_sensor", "bin_full")) is None
+    # No detector is reported yet: the entity exists but stays unavailable.
+    bin_full = hass.states.get(_id("binary_sensor", "bin_full"))
+    assert bin_full is not None
+    assert bin_full.state == "unavailable"
     assert hass.states.get(_id("binary_sensor", "bin_present")).state == "on"
+
+    # A later push reports the detector/bin state: the entity turns available.
+    client.push(make_state(bin_full_detect=2, bin_full=True))
+    await hass.async_block_till_done()
+    assert hass.states.get(_id("binary_sensor", "bin_full")).state == "on"
+    assert entry.runtime_data.data.bin.full is True
 
 
 async def test_cloud_disconnected_and_stale_availability(hass, monkeypatch):
@@ -136,13 +152,90 @@ async def test_cloud_disconnected_and_stale_availability(hass, monkeypatch):
     assert hass.states.get("vacuum.test_roomba").state == "unavailable"
 
     client._connected = True
-    coordinator._last_state_at = time.time() - coordinator.stale_after - 10
+    coordinator._last_state_at = time.monotonic() - coordinator.stale_after - 10
     coordinator.async_set_updated_data(coordinator.data)
     await hass.async_block_till_done()
 
     assert hass.states.get(_id("binary_sensor", "cloud_connected")).state == "on"
     assert hass.states.get(_id("binary_sensor", "stale")).state == "on"
     assert hass.states.get(_id("sensor", "battery")).state == "64"
+
+
+async def test_freshness_timer_flips_stale_without_any_push(hass, monkeypatch):
+    entry, _client = await setup_component(hass, monkeypatch)
+    coordinator = entry.runtime_data
+    assert hass.states.get(_id("binary_sensor", "stale")).state == "off"
+
+    # Simulate time passing since the last real push, then let the periodic
+    # timer fire without sending any MQTT message.
+    coordinator._last_state_at = time.monotonic() - coordinator.stale_after - 1
+    async_fire_time_changed(
+        hass,
+        dt_util.utcnow() + timedelta(seconds=FRESHNESS_RECHECK_INTERVAL + 1),
+    )
+    await hass.async_block_till_done()
+
+    assert hass.states.get(_id("binary_sensor", "stale")).state == "on"
+    # Staleness is a warning only: entities stay available while the cloud is up.
+    assert hass.states.get(_id("binary_sensor", "cloud_connected")).state == "on"
+    assert hass.states.get(_id("sensor", "battery")).state == "64"
+
+
+async def test_connection_callbacks_mark_entities_unavailable_and_recover(
+    hass, monkeypatch
+):
+    class ConnectionAwareFakeCloudMQTT(FakeCloudMQTT):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.connection_callbacks = []
+
+        @property
+        def connected(self) -> bool:
+            return self._connected
+
+        def add_connection_callback(self, callback) -> None:
+            self.connection_callbacks.append(callback)
+
+        def remove_connection_callback(self, callback) -> None:
+            if callback in self.connection_callbacks:
+                self.connection_callbacks.remove(callback)
+
+        def set_connected(self, connected: bool) -> None:
+            self._connected = connected
+            for callback in list(self.connection_callbacks):
+                callback(connected)
+
+    monkeypatch.setattr(ha_support, "FakeCloudMQTT", ConnectionAwareFakeCloudMQTT)
+    _entry, client = await setup_component(hass, monkeypatch)
+    assert hass.states.get(_id("binary_sensor", "cloud_connected")).state == "on"
+    assert hass.states.get(_id("sensor", "battery")).state == "64"
+
+    client.set_connected(False)
+    await hass.async_block_till_done()
+    assert hass.states.get(_id("binary_sensor", "cloud_connected")).state == "off"
+    assert hass.states.get(_id("sensor", "battery")).state == "unavailable"
+
+    client.set_connected(True)
+    await hass.async_block_till_done()
+    assert hass.states.get(_id("binary_sensor", "cloud_connected")).state == "on"
+    assert hass.states.get(_id("sensor", "battery")).state == "64"
+
+
+async def test_update_entity_service_refreshes_without_error(hass, monkeypatch):
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "homeassistant", {})
+    entry, _client = await setup_component(hass, monkeypatch)
+    await hass.services.async_call(
+        "homeassistant",
+        "update_entity",
+        {"entity_id": _id("sensor", "battery")},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    assert hass.states.get(_id("sensor", "battery")).state == "64"
+    assert entry.runtime_data.last_update_success is True
 
 
 async def test_selects_only_store_next_command_parameters(hass, monkeypatch):

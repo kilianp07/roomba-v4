@@ -5,29 +5,40 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
     CLEANING_MODE_TO_CODE,
     CONF_BLID,
+    CONF_EMAIL,
     CONF_FIRMWARE,
     CONF_HTTP_BASE_AUTH,
     CONF_NAME,
+    CONF_PASSWORD,
     CONF_SKU,
     CONNECT_TIMEOUT,
     DEFAULT_OPERATING_MODE,
     DEFAULT_SUCTION_LEVEL,
     DOMAIN,
+    FRESHNESS_RECHECK_INTERVAL,
+    RELOGIN_RETRY_SECONDS,
     SEED_TIMEOUT,
     STALE_AFTER_SECONDS,
     SUCTION_LEVEL_VALUES,
+    TOKEN_REFRESH_MARGIN,
+    classify_cloud_error,
+    find_robot,
 )
+from .lib import cloud
 from .lib.cloud_mqtt import NormalizedRobotState, parse_shadow
 from .lib.rest import RestClient
 
@@ -112,6 +123,7 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=f"{DOMAIN}_{self.blid}",
             update_interval=None,
         )
@@ -128,14 +140,33 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
         )
         self._client: Any = None
         self._last_state_at: float | None = None
+        self._last_state_wall_at: float | None = None
         self._stale_after = STALE_AFTER_SECONDS
         self._first_state = asyncio.Event()
         self._shutdown = False
+        self._iot_creds = dict(iot_creds or {})
+        self._token_expires_ts = self._parse_token_expiry(
+            self._iot_creds.get("token_expires_ts")
+        )
+        self._renewal_lock = asyncio.Lock()
+        self._startup_done = False
+        self._unsub_freshness: Callable[[], None] | None = None
+        self._unsub_token_refresh: Callable[[], None] | None = None
+        self._unsub_recovery: Callable[[], None] | None = None
         self.rooms: list[dict[str, str]] = []
         self.p2map_id: str | None = None
         self.cleaning_mode = "vacuum"
         self.suction_level = DEFAULT_SUCTION_LEVEL
         self.last_error: str | None = None
+
+    @staticmethod
+    def _parse_token_expiry(value: Any) -> float | None:
+        if value is None or isinstance(value, bool):
+            return None
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
 
     # -- wiring -------------------------------------------------------------
 
@@ -144,27 +175,86 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
         add_callback = getattr(client, "add_state_callback", None)
         if callable(add_callback):
             add_callback(self.on_state_from_client)
+        add_connection = getattr(client, "add_connection_callback", None)
+        if callable(add_connection):
+            add_connection(self.on_connection_from_client)
 
-    def on_state_from_client(self, state: NormalizedRobotState) -> None:
+    def on_state_from_client(
+        self, state: NormalizedRobotState, from_push: bool = True
+    ) -> None:
         """Called from the paho network thread; hop back to the HA loop."""
         if self._shutdown:
             return
         try:
-            self.hass.loop.call_soon_threadsafe(self._handle_state, state)
+            self.hass.loop.call_soon_threadsafe(self._handle_state, state, from_push)
         except RuntimeError:  # event loop already closed during shutdown
             return
 
-    def _handle_state(self, state: NormalizedRobotState | None) -> None:
+    def on_connection_from_client(self, connected: bool) -> None:
+        """Called from the paho network thread on CONNACK/disconnect."""
+        if self._shutdown:
+            return
+        try:
+            self.hass.loop.call_soon_threadsafe(
+                self._handle_connection_change, bool(connected)
+            )
+        except RuntimeError:  # event loop already closed during shutdown
+            return
+
+    def _handle_connection_change(self, connected: bool) -> None:
+        if self._shutdown:
+            return
+        if connected:
+            self._cancel_recovery()
+        elif self._startup_done:
+            # A failed initial CONNACK is handled by async_start/ConfigEntryNotReady;
+            # only schedule session recovery once setup has completed.
+            self._schedule_session_recovery()
+        self.async_update_listeners()
+
+    def _handle_state(
+        self, state: NormalizedRobotState | None, from_push: bool = True
+    ) -> None:
         if self._shutdown or state is None:
             return
         state_blid = str(getattr(state.robot, "blid", "") or "").upper()
         if state_blid and state_blid != self.blid:
             return
-        self._last_state_at = time.time()
-        self._first_state.set()
+        if from_push:
+            self._last_state_at = time.monotonic()
+            self._last_state_wall_at = time.time()
+            self._first_state.set()
         self.async_set_updated_data(state)
 
+    async def _async_update_data(self) -> NormalizedRobotState:
+        """Refresh hook used by homeassistant.update_entity and retries."""
+        if self.data is not None:
+            return self.data
+        client = self._client
+        if client is not None:
+            try:
+                state = client.state_for(self.blid)
+            except Exception:
+                state = None
+            if state is not None:
+                return state
+        raise UpdateFailed("No cloud state received yet")
+
     # -- lifecycle ----------------------------------------------------------
+
+    async def _async_disconnect_client(self) -> None:
+        client = self._client
+        if client is None:
+            return
+        disconnect = getattr(client, "disconnect", None)
+        if not callable(disconnect):
+            return
+        try:
+            await self.hass.async_add_executor_job(disconnect)
+        except Exception as exc:  # pragma: no cover - defensive cleanup
+            _LOGGER.debug(
+                "Cloud MQTT cleanup disconnect failed: %s", type(exc).__name__
+            )
 
     async def async_start(self) -> None:
         """Connect MQTT, seed initial state (bounded) and fetch room names."""
@@ -175,12 +265,15 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
             connected = await self.hass.async_add_executor_job(
                 self._client.wait_connected, CONNECT_TIMEOUT
             )
+            if not connected:
+                raise ConfigEntryNotReady("Timed out connecting to iRobot cloud MQTT")
         except Exception as exc:
+            await self._async_disconnect_client()
+            if isinstance(exc, ConfigEntryNotReady):
+                raise
             raise ConfigEntryNotReady(
                 f"Could not connect to iRobot cloud MQTT ({type(exc).__name__})"
             ) from exc
-        if not connected:
-            raise ConfigEntryNotReady("Timed out connecting to iRobot cloud MQTT")
 
         try:
             initial = self._client.state_for(self.blid)
@@ -206,15 +299,21 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
                 observed_at=time.time(),
                 robot_info=self.robot,
             )
-            self._handle_state(placeholder)
+            self._handle_state(placeholder, from_push=False)
 
         await self._async_fetch_rooms()
+        self._startup_done = True
+        self._schedule_token_refresh()
 
     async def async_shutdown(self) -> None:
         """Remove callbacks and disconnect the paho network thread cleanly."""
         if self._shutdown:
             return
         self._shutdown = True
+        self._startup_done = False
+        self._cancel_freshness_timer()
+        self._cancel_token_refresh()
+        self._cancel_recovery()
         client = self._client
         if client is not None:
             remove_callback = getattr(client, "remove_state_callback", None)
@@ -223,11 +322,143 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
                     remove_callback(self.on_state_from_client)
                 except Exception as exc:  # pragma: no cover - defensive
                     _LOGGER.debug("Callback removal failed: %s", type(exc).__name__)
+            remove_connection = getattr(client, "remove_connection_callback", None)
+            if callable(remove_connection):
+                try:
+                    remove_connection(self.on_connection_from_client)
+                except Exception as exc:  # pragma: no cover - defensive
+                    _LOGGER.debug(
+                        "Connection callback removal failed: %s", type(exc).__name__
+                    )
             try:
                 await self.hass.async_add_executor_job(client.disconnect)
             except Exception as exc:  # pragma: no cover - defensive
                 _LOGGER.warning("Cloud MQTT disconnect failed: %s", type(exc).__name__)
         await super().async_shutdown()
+
+    # -- freshness monitor / session renewal --------------------------------
+
+    def start_freshness_timer(self) -> Callable[[], None]:
+        """Start periodic staleness re-evaluation; returns the unsubscribe."""
+        if self._unsub_freshness is None:
+            self._unsub_freshness = async_track_time_interval(
+                self.hass,
+                self._async_recheck_freshness,
+                timedelta(seconds=FRESHNESS_RECHECK_INTERVAL),
+            )
+        return self._unsub_freshness
+
+    def _cancel_freshness_timer(self) -> None:
+        unsub = self._unsub_freshness
+        self._unsub_freshness = None
+        if unsub is not None:
+            unsub()
+
+    @callback
+    def _async_recheck_freshness(self, now: datetime | None = None) -> None:
+        del now
+        if self._shutdown:
+            return
+        self.async_update_listeners()
+
+    def _cancel_token_refresh(self) -> None:
+        unsub = self._unsub_token_refresh
+        self._unsub_token_refresh = None
+        if unsub is not None:
+            unsub()
+
+    def _schedule_token_refresh(self) -> None:
+        """Reload the entry shortly before the IoT token expires."""
+        self._cancel_token_refresh()
+        if self._token_expires_ts is None or self._shutdown:
+            return
+        delay = max(0.0, self._token_expires_ts - time.time() - TOKEN_REFRESH_MARGIN)
+        if delay <= 0:
+            _LOGGER.info(
+                "Cloud token for %s is expired or near expiry; renewing session",
+                self.blid,
+            )
+            self._schedule_session_recovery(immediate=True)
+            return
+        self._unsub_token_refresh = async_call_later(
+            self.hass, delay, self._handle_token_expiry
+        )
+
+    @callback
+    def _handle_token_expiry(self, now: datetime) -> None:
+        del now
+        self._unsub_token_refresh = None
+        if self._shutdown:
+            return
+        self._async_request_reload()
+
+    def _cancel_recovery(self) -> None:
+        unsub = self._unsub_recovery
+        self._unsub_recovery = None
+        if unsub is not None:
+            unsub()
+
+    def _schedule_session_recovery(self, *, immediate: bool = False) -> None:
+        if self._shutdown or self._unsub_recovery is not None:
+            return
+        delay = 0.0 if immediate else RELOGIN_RETRY_SECONDS
+        self._unsub_recovery = async_call_later(
+            self.hass, delay, self._handle_recovery_timer
+        )
+
+    @callback
+    def _handle_recovery_timer(self, now: datetime) -> None:
+        del now
+        self._unsub_recovery = None
+        if self._shutdown:
+            return
+        self.hass.async_create_task(
+            self.async_renew_session(),
+            f"roomba_v4 renew session {self.blid}",
+        )
+
+    def _async_request_reload(self) -> None:
+        if self._shutdown:
+            return
+        _LOGGER.info("Reloading Roomba v4 entry to renew cloud session")
+        self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
+
+    async def async_renew_session(self) -> None:
+        """Re-login after an auth failure; start reauth or reload on success."""
+        async with self._renewal_lock:
+            if self._shutdown:
+                return
+            email = str(self.entry.data.get(CONF_EMAIL) or "")
+            password = str(self.entry.data.get(CONF_PASSWORD) or "")
+            try:
+                robots, _iot_creds = await self.hass.async_add_executor_job(
+                    cloud.fetch_robot_credentials, email, password
+                )
+            except (cloud.CloudError, OSError) as exc:
+                if classify_cloud_error(exc) == "invalid_auth":
+                    _LOGGER.warning(
+                        "iRobot credentials rejected while renewing session for %s; "
+                        "starting reauthentication",
+                        self.blid,
+                    )
+                    self.entry.async_start_reauth(self.hass)
+                    return
+                _LOGGER.warning(
+                    "Cloud session renewal failed for %s (%s); retrying",
+                    self.blid,
+                    type(exc).__name__,
+                )
+                self._schedule_session_recovery()
+                return
+            if find_robot(robots, self.blid) is None:
+                _LOGGER.warning(
+                    "Robot %s is missing from the account during session renewal; "
+                    "starting reauthentication",
+                    self.blid,
+                )
+                self.entry.async_start_reauth(self.hass)
+                return
+            self._async_request_reload()
 
     # -- REST map/room metadata (tolerant) ---------------------------------
 
@@ -254,13 +485,18 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
 
     @property
     def cloud_connected(self) -> bool:
-        return bool(
-            self._client is not None and getattr(self._client, "_connected", False)
-        )
+        client = self._client
+        if client is None:
+            return False
+        connected = getattr(client, "connected", None)
+        if isinstance(connected, bool):
+            return connected
+        return bool(getattr(client, "_connected", False))
 
     @property
     def last_state_at(self) -> float | None:
-        return self._last_state_at
+        """Wall-clock timestamp of the last real cloud push (for diagnostics)."""
+        return self._last_state_wall_at
 
     @property
     def stale_after(self) -> float:
@@ -272,7 +508,7 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
             return True
         if self._last_state_at is None:
             return True
-        return (time.time() - self._last_state_at) > self._stale_after
+        return (time.monotonic() - self._last_state_at) > self._stale_after
 
     @property
     def mission_number(self) -> int | None:

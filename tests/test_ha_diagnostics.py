@@ -51,3 +51,35 @@ async def test_diagnostics_redacts_secrets(hass, monkeypatch):
         {"id": "13", "name": "Hall", "map_id": "map-test-1"},
         {"id": "14", "name": "Kitchen", "map_id": "map-test-1"},
     ]
+
+
+async def test_diagnostics_survives_missing_runtime_data(hass, monkeypatch):
+    entry, _client = await setup_component(hass, monkeypatch)
+    entry.runtime_data = None
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert set(diagnostics) == {"entry"}
+    assert diagnostics["entry"]["title"] == "Test Roomba"
+    assert diagnostics["entry"]["data"]["email"] != EMAIL
+
+
+async def test_diagnostics_after_unload_does_not_raise(hass, monkeypatch):
+    entry, _client = await setup_component(hass, monkeypatch)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert set(diagnostics) == {"entry"}
+
+
+async def test_diagnostics_handles_coordinator_without_state(hass, monkeypatch):
+    entry, _client = await setup_component(hass, monkeypatch)
+    entry.runtime_data.data = None
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diagnostics["coordinator"]["state"] is None
+    assert diagnostics["coordinator"]["blid"] == ROBOT_A["blid"]
+    assert diagnostics["coordinator"]["rooms"]

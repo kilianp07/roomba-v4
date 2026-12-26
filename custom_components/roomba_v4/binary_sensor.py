@@ -25,16 +25,10 @@ async def async_setup_entry(
         RoombaV4StaleBinarySensor(coordinator),
         RoombaV4BinPresentBinarySensor(coordinator),
     ]
-    # The bin-full detector is optional per robot: only expose the sensor when
-    # the robot advertises it (cap.binFullDetect > 0) or actually reports
-    # bin.full, instead of leaving a permanently unavailable entity behind.
-    state = coordinator.data
-    if (
-        state is None
-        or state.robot.capabilities.bin_full_detect
-        or state.bin.full is not None
-    ):
-        entities.append(RoombaV4BinFullBinarySensor(coordinator))
+    # The bin-full detector is optional per robot, but capabilities may only
+    # arrive after setup (seed timeout): always create the entity and let its
+    # availability track ``bin.full`` instead of freezing the decision now.
+    entities.append(RoombaV4BinFullBinarySensor(coordinator))
     async_add_entities(entities)
 
 
