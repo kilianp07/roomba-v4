@@ -1,67 +1,75 @@
-# Home Assistant — installation de l'intégration `roomba_v4`
+# Home Assistant — installing the `roomba_v4` integration
 
-Intégration Home Assistant pour les robots Roomba utilisant le protocole v4
-(Combo Max 705 et modèles similaires). Elle passe par le cloud iRobot : le
-compte iRobot Home est requis.
+Home Assistant integration for Roomba robots that use the v4 cloud protocol
+(e.g. Roomba Combo Max 705, model X185040). It talks to the iRobot cloud, so
+an iRobot Home account is required.
 
-## Prérequis
+## Requirements
 
-- Home Assistant 2026.12.0 ou plus récent.
-- Un compte iRobot Home fonctionnel (e-mail + mot de passe).
-- L'intégration communique avec le cloud iRobot (MQTT sur AWS IoT Core et API
-  REST). Un accès Internet est nécessaire ; aucun mode 100 % local n'est
-  proposé pour l'instant.
+- Home Assistant 2026.2.0 or newer (tested on 2026.2 and 2026.12).
+- A working iRobot Home account (e-mail + password).
+- The integration communicates with the iRobot cloud (MQTT over AWS IoT Core
+  and a REST API). Internet access is required; there is no fully local mode
+  at the moment.
 
-## Installation manuelle
+## Installation
 
-1. Copier le dossier `custom_components/roomba_v4` du dépôt dans
-   `/config/custom_components/` de l'instance Home Assistant :
+### Manual
+
+1. Copy the `custom_components/roomba_v4` folder from this repository into
+   your Home Assistant `/config/custom_components/` directory:
 
    ```bash
    cp -r custom_components/roomba_v4 /config/custom_components/
    ```
 
-2. Redémarrer Home Assistant (**Paramètres → Système → Redémarrer**).
+2. Restart Home Assistant (**Settings → System → Restart**).
 
-3. Ajouter l'intégration : **Paramètres → Appareils et services → Ajouter une
-   intégration**, rechercher « Roomba v4 ».
+3. Add the integration: **Settings → Devices & Services → Add integration**,
+   search for **Roomba v4**.
 
-4. Saisir l'adresse e-mail et le mot de passe du compte iRobot Home.
+4. Enter the e-mail address and password of the iRobot Home account.
 
-5. Si le compte contient plusieurs robots, choisir le robot à ajouter dans la
-   liste (un par BLID). Pour un second robot, répéter l'étape 3.
+5. If the account holds more than one robot, pick the robot to add from the
+   list (one per BLID). To add another robot, repeat step 3.
 
-Une entrée d'intégration correspond à un seul robot ; les commandes ne sont
-jamais envoyées à tous les robots du compte.
+### HACS (custom repository)
 
-## Ce qui est exposé
+`hacs.json` and the integration metadata are provided, so the repository can
+be added as a HACS custom repository (category: Integration).
 
-- **Vide (vacuum)** : statut/activité, batterie, et commandes de base
-  (démarrer, pause, reprise, arrêt, retour à la base, localiser).
-- **Capteurs** : batterie, phase/statut, erreur, mission en cours.
-- **Binaires** : connexion cloud, état obsolète (stale), bac si le robot
-  l'expose.
-- **Sélecteurs** : mode de nettoyage et niveau d'aspiration (utilisés au
-  prochain démarrage).
+One config entry controls exactly one robot: commands are never broadcast to
+every robot on the account.
 
-## Limites connues
+## What is exposed
 
-- **Cloud obligatoire** : sur le matériel testé (Combo Max 705, modèle
-  X185040), le port MQTT local 8883 est fermé (RST). L'état et les commandes
-  transitent par le cloud iRobot.
-- **Commandes de base uniquement** : démarrage, arrêt, pause, reprise, retour
-  à la base, localisation. Pas encore de nettoyage par pièce ni de routines.
-- **Pas de cartographie** : les cartes et noms de pièces ne sont pas encore
-  intégrés comme entités.
-- Les identifiants iRobot sont stockés dans l'entrée de configuration Home
-  Assistant ; l'intégration ne les écrit pas ailleurs.
+- **Vacuum**: activity/state, battery, and basic commands (start, pause,
+  resume, stop, return to dock, locate).
+- **Sensors**: battery, phase/status, error, current mission.
+- **Binary sensors**: cloud connection, stale state, bin present, and bin
+  full when the robot reports a bin-full detector.
+- **Selects**: cleaning mode and suction level (used at the next start).
 
-## Désinstallation
+## Known limitations
 
-Retirer l'intégration depuis **Appareils et services**, puis supprimer
-`/config/custom_components/roomba_v4` et redémarrer Home Assistant.
+- **Cloud required**: on tested hardware (Combo Max 705, model X185040) the
+  local MQTT port 8883 is closed (RST); state and commands go through the
+  iRobot cloud.
+- **Basic commands only**: start, stop, pause, resume, return to dock, locate.
+  Cleaning by room and saved routines are not available yet.
+- **No map entities yet**: maps and room names are not exposed as entities.
+- **Model-dependent sensors**: a sensor is only created when the robot reports
+  the underlying data (e.g. no bin-full sensor on robots without a bin-full
+  detector).
+- Account credentials are stored in the Home Assistant config entry; the
+  per-robot credentials returned by the cloud are kept in memory only.
+
+## Uninstalling
+
+Remove the integration from **Devices & Services**, delete
+`/config/custom_components/roomba_v4`, then restart Home Assistant.
 
 ---
 
-Projet non affilié à iRobot Corporation. « Roomba » et « iRobot » sont des
-marques de leurs propriétaires respectifs.
+This project is not affiliated with iRobot Corporation. “Roomba” and “iRobot”
+are trademarks of their respective owners.
