@@ -25,7 +25,7 @@ Not affiliated with iRobot Corporation.
 | **Home Assistant integration** (`vacufy`, cloud-only, HA 2026.2.0+): one vacuum entity with start, pause, stop, return to dock and locate (start also resumes from pause); battery, phase, error and mission sensors; cloud connection, state outdated and dust-bin binary sensors; cleaning mode and suction level selects. | **No local-only mode in Home Assistant.** The integration uses the iRobot cloud (AWS IoT Core MQTT over WSS and the REST API) and needs internet access. |
 | **Several robots on one account:** one config entry per robot. Run the setup flow again for each additional robot. | **No map entities yet.** Cleaning one mapped room is available only through the `vacufy.clean_room` service. |
 | **Cloud CLI:** `cloud-mqtt` monitors device shadows. `getpassword` fetches the robot MQTT password using your iRobot Home account. | The dust bin full sensor exists only on robots that advertise a bin-full detector or report `bin.full`. |
-| **Local CLI:** discovery, BLID retrieval, `start` (vacuum or mop), stop, dock, pause and resume over local MQTT, on robots where port 8883 is open. | Tested v4 hardware (Roomba Combo Max 705, model X185040) has port 8883 closed, so local control does not work on it. |
+| **Local CLI:** discovery, BLID retrieval, `start` (vacuum), stop, dock, pause and resume over local MQTT, on robots where port 8883 is open. | Tested v4 hardware (Roomba Combo Max 705, model X185040) has port 8883 closed, so local control does not work on it. |
 | **Diagnostics** redact credentials, the robot BLID and composite identifiers derived from that BLID. | Local MQTT has no state feedback (command-only), and the bridge handles one connection at a time. |
 
 ## Why
@@ -129,8 +129,6 @@ export ROOMBA_PASSWORD=":1:1234567890:secretkey"
 
 # Commands
 roomba-v4 start              # Start vacuuming
-roomba-v4 start --mop        # Vacuum + mop
-roomba-v4 start --mop --wetness 3  # Vacuum + mop (max wetness)
 roomba-v4 stop               # Stop mission
 roomba-v4 dock               # Return to dock
 roomba-v4 pause              # Pause mission
