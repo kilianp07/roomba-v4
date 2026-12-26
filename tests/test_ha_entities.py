@@ -17,7 +17,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.roomba_v4.const import FRESHNESS_RECHECK_INTERVAL
+from custom_components.vacufy.const import FRESHNESS_RECHECK_INTERVAL
 
 from . import ha_support
 from .ha_support import (
@@ -492,7 +492,7 @@ async def test_clean_room_service_targets_region_and_rejects_unknown(hass, monke
     _entry, client = await setup_component(hass, monkeypatch)
 
     await hass.services.async_call(
-        "roomba_v4",
+        "vacufy",
         "clean_room",
         {"entity_id": "vacuum.test_roomba", "room": "hall"},
         blocking=True,
@@ -506,7 +506,7 @@ async def test_clean_room_service_targets_region_and_rejects_unknown(hass, monke
     assert call["qos"] == 1
 
     await hass.services.async_call(
-        "roomba_v4",
+        "vacufy",
         "clean_room",
         {"entity_id": "vacuum.test_roomba", "room": "14"},
         blocking=True,
@@ -515,7 +515,7 @@ async def test_clean_room_service_targets_region_and_rejects_unknown(hass, monke
 
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(
-            "roomba_v4",
+            "vacufy",
             "clean_room",
             {"entity_id": "vacuum.test_roomba", "room": "Garage"},
             blocking=True,
@@ -606,7 +606,7 @@ async def test_clean_room_prefers_exact_id_over_room_name(hass, monkeypatch):
     _entry, client = await setup_component(hass, monkeypatch)
 
     await hass.services.async_call(
-        "roomba_v4",
+        "vacufy",
         "clean_room",
         {"entity_id": "vacuum.test_roomba", "room": "13"},
         blocking=True,
@@ -614,7 +614,7 @@ async def test_clean_room_prefers_exact_id_over_room_name(hass, monkeypatch):
     assert client.calls[-1]["regions"][0]["region_id"] == "13"
 
     await hass.services.async_call(
-        "roomba_v4",
+        "vacufy",
         "clean_room",
         {"entity_id": "vacuum.test_roomba", "room": "Hall"},
         blocking=True,
@@ -644,7 +644,7 @@ async def test_clean_room_normalizes_names_and_rejects_ambiguity(hass, monkeypat
 
     # NFC query matches an NFD name (and case-insensitively).
     await hass.services.async_call(
-        "roomba_v4",
+        "vacufy",
         "clean_room",
         {"entity_id": "vacuum.test_roomba", "room": "  \u00c9TAGE "},
         blocking=True,
@@ -654,7 +654,7 @@ async def test_clean_room_normalizes_names_and_rejects_ambiguity(hass, monkeypat
     # Two rooms share the same normalized name: refuse instead of guessing.
     with pytest.raises(HomeAssistantError, match="Ambiguous room"):
         await hass.services.async_call(
-            "roomba_v4",
+            "vacufy",
             "clean_room",
             {"entity_id": "vacuum.test_roomba", "room": "caf\u00e9"},
             blocking=True,
@@ -683,7 +683,7 @@ async def test_clean_room_rejects_empty_room_and_empty_ids(hass, monkeypatch):
     for empty in ("", "   "):
         with pytest.raises(HomeAssistantError):
             await hass.services.async_call(
-                "roomba_v4",
+                "vacufy",
                 "clean_room",
                 {"entity_id": "vacuum.test_roomba", "room": empty},
                 blocking=True,
@@ -692,14 +692,14 @@ async def test_clean_room_rejects_empty_room_and_empty_ids(hass, monkeypatch):
     # Rooms with an empty region id are never selectable by name.
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(
-            "roomba_v4",
+            "vacufy",
             "clean_room",
             {"entity_id": "vacuum.test_roomba", "room": "EmptyId"},
             blocking=True,
         )
 
     await hass.services.async_call(
-        "roomba_v4",
+        "vacufy",
         "clean_room",
         {"entity_id": "vacuum.test_roomba", "room": "Hall"},
         blocking=True,

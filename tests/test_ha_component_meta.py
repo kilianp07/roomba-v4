@@ -10,9 +10,7 @@ import pytest
 
 pytest.importorskip("homeassistant")
 
-COMPONENT_DIR = (
-    Path(__file__).resolve().parent.parent / "custom_components" / "roomba_v4"
-)
+COMPONENT_DIR = Path(__file__).resolve().parent.parent / "custom_components" / "vacufy"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -22,8 +20,8 @@ def _load_json(path: Path) -> dict:
 
 def test_manifest_matches_spec():
     manifest = json.loads((COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["domain"] == "roomba_v4"
-    assert manifest["name"] == "iRobot Roomba (v4)"
+    assert manifest["domain"] == "vacufy"
+    assert manifest["name"] == "Vacufy"
     assert manifest["codeowners"] == ["@kilianp07"]
     assert manifest["config_flow"] is True
     assert manifest["iot_class"] == "cloud_push"
@@ -82,7 +80,7 @@ def test_suction_level_states_are_translated():
 
 def test_reconfigure_step_translations():
     step = _load_json(COMPONENT_DIR / "strings.json")["config"]["step"]["reconfigure"]
-    assert step["title"] == "Reconfigure iRobot Roomba (v4)"
+    assert step["title"] == "Reconfigure Vacufy"
     assert step["description"] == (
         "Update the iRobot account or pick a different robot for this entry."
     )
@@ -129,7 +127,7 @@ def test_entity_names_are_explicit():
 
 def test_hacs_metadata():
     hacs = _load_json(REPO_ROOT / "hacs.json")
-    assert hacs["name"] == "iRobot Roomba (v4)"
+    assert hacs["name"] == "Vacufy"
     assert hacs["render_readme"] is True
     assert hacs["homeassistant"] == "2026.2.0"
 
@@ -152,7 +150,7 @@ def test_versions_are_consistent():
 def test_docs_use_exact_integration_name():
     for relative in ("docs/ha-install.md", "README.md"):
         text = (REPO_ROOT / relative).read_text(encoding="utf-8")
-        assert "iRobot Roomba (v4)" in text
+        assert "Vacufy" in text
         assert "**Roomba v4**" not in text
 
 

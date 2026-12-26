@@ -6,8 +6,8 @@ from homeassistant.const import Platform
 
 from .lib.cloud_mqtt import ERROR_CATALOG
 
-DOMAIN = "roomba_v4"
-NAME = "Roomba v4"
+DOMAIN = "vacufy"
+NAME = "Vacufy"
 MANUFACTURER = "iRobot"
 MODEL_FALLBACK = "Roomba v4"
 VERSION = "0.3.0"

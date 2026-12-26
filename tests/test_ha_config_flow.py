@@ -18,11 +18,11 @@ from homeassistant.helpers.selector import (
 )
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.roomba_v4 import config_flow as flow_module
-import custom_components.roomba_v4 as component
-from custom_components.roomba_v4.const import DOMAIN
-from custom_components.roomba_v4.lib import cloud
-from custom_components.roomba_v4.lib.cloud import CloudError
+from custom_components.vacufy import config_flow as flow_module
+import custom_components.vacufy as component
+from custom_components.vacufy.const import DOMAIN
+from custom_components.vacufy.lib import cloud
+from custom_components.vacufy.lib.cloud import CloudError
 
 from .ha_support import (
     ACCOUNT_PASSWORD,

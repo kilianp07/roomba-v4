@@ -449,7 +449,7 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
             return
         self.hass.async_create_task(
             self.async_renew_session(),
-            f"roomba_v4 renew session {self.blid}",
+            f"vacufy renew session {self.blid}",
         )
 
     def _async_request_reload(self) -> None:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the brand icons (pure stdlib, deterministic).
 
-Writes custom_components/roomba_v4/brand/icon.png (256x256) and
+Writes custom_components/vacufy/brand/icon.png (256x256) and
 icon@2x.png (512x512): a round robot disc on a rounded dark tile.
 """
 
@@ -13,7 +13,7 @@ import struct
 import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-BRAND_DIR = ROOT / "custom_components" / "roomba_v4" / "brand"
+BRAND_DIR = ROOT / "custom_components" / "vacufy" / "brand"
 
 BG = (31, 41, 55)  # slate 800
 LIGHT = (229, 231, 235)  # gray 200

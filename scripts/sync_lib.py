@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE_DIR = ROOT / "src" / "roomba_v4"
-TARGET_DIR = ROOT / "custom_components" / "roomba_v4" / "lib"
+TARGET_DIR = ROOT / "custom_components" / "vacufy" / "lib"
 FILES = ("__init__.py", "cloud.py", "cloud_mqtt.py", "rest.py")
 
 

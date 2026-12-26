@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("pytest_homeassistant_custom_component")
 pytest.importorskip("homeassistant")
 
-from custom_components.roomba_v4.lib.cloud_mqtt import CloudMQTT
+from custom_components.vacufy.lib.cloud_mqtt import CloudMQTT
 
 from .ha_support import BLID_A, make_state, setup_component
 

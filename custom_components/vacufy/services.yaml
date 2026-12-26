@@ -1,7 +1,7 @@
 clean_room:
   target:
     entity:
-      integration: roomba_v4
+      integration: vacufy
       domain: vacuum
   fields:
     room:

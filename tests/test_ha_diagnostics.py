@@ -10,8 +10,8 @@ import pytest
 pytest.importorskip("pytest_homeassistant_custom_component")
 pytest.importorskip("homeassistant")
 
-from custom_components.roomba_v4.const import DOMAIN, VERSION
-from custom_components.roomba_v4.diagnostics import async_get_config_entry_diagnostics
+from custom_components.vacufy.const import DOMAIN, VERSION
+from custom_components.vacufy.diagnostics import async_get_config_entry_diagnostics
 
 from . import ha_support
 from .ha_support import (

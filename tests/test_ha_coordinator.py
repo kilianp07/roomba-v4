@@ -10,20 +10,20 @@ import pytest
 pytest.importorskip("pytest_homeassistant_custom_component")
 pytest.importorskip("homeassistant")
 
-import custom_components.roomba_v4 as component
+import custom_components.vacufy as component
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.roomba_v4 import coordinator as coordinator_module
-from custom_components.roomba_v4.const import (
+from custom_components.vacufy import coordinator as coordinator_module
+from custom_components.vacufy.const import (
     DOMAIN,
     RELOGIN_RETRY_SECONDS,
 )
-from custom_components.roomba_v4.coordinator import RoombaV4Coordinator, parse_p2maps
-from custom_components.roomba_v4.lib import cloud
-from custom_components.roomba_v4.lib.cloud import CloudError
+from custom_components.vacufy.coordinator import RoombaV4Coordinator, parse_p2maps
+from custom_components.vacufy.lib import cloud
+from custom_components.vacufy.lib.cloud import CloudError
 
 from .ha_support import (
     BLID_A,
@@ -93,7 +93,7 @@ def _make_coordinator(
     FakeRestClient.instances = []
     FakeRestClient.error = None
     if rest_fail:
-        from custom_components.roomba_v4.lib.rest import RestError
+        from custom_components.vacufy.lib.rest import RestError
 
         FakeRestClient.error = RestError(500, "boom")
     monkeypatch.setattr(coordinator_module, "RestClient", FakeRestClient)

@@ -8,10 +8,10 @@ from typing import Any
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-import custom_components.roomba_v4 as component
-from custom_components.roomba_v4.const import DOMAIN
-from custom_components.roomba_v4.lib import cloud
-from custom_components.roomba_v4.lib.cloud_mqtt import (
+import custom_components.vacufy as component
+from custom_components.vacufy.const import DOMAIN
+from custom_components.vacufy.lib import cloud
+from custom_components.vacufy.lib.cloud_mqtt import (
     NormalizedRobotState,
     parse_shadow,
 )
@@ -282,7 +282,7 @@ async def setup_component(
     account_robots: list[dict[str, Any]] | None = None,
 ) -> tuple[MockConfigEntry, FakeCloudMQTT]:
     """Set up the integration with fully synthetic fakes; no network I/O."""
-    from custom_components.roomba_v4 import coordinator as coordinator_module
+    from custom_components.vacufy import coordinator as coordinator_module
 
     state = state if state is not None else make_state(robot=robot)
     holder: dict[str, FakeCloudMQTT] = {}
@@ -309,7 +309,7 @@ async def setup_component(
     monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
     FakeRestClient.instances = []
     if rest_fail:
-        from custom_components.roomba_v4.lib.rest import RestError
+        from custom_components.vacufy.lib.rest import RestError
 
         FakeRestClient.error = RestError(403, "Forbidden")
     else:

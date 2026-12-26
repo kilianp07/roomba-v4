@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Post-deploy smoke check for the Roomba v4 Home Assistant integration.
+"""Post-deploy smoke check for the Vacufy Home Assistant integration.
 
 Reads HASS_URL / HASS_TOKEN from the environment and verifies, read-only:
-  1. every roomba_v4 config entry is loaded;
+  1. every vacufy config entry is loaded;
   2. every registered entity reports a sane state (unavailable allowed only
      for capability-gated optional entities);
-  3. the system log has no recent error/warning from roomba_v4.
+  3. the system log has no recent error/warning from vacufy.
 
 Usage:
   HASS_URL=http://homeassistant.local:8123 HASS_TOKEN=... python tools/ha_smoke.py
@@ -23,7 +23,7 @@ import sys
 import urllib.request
 from typing import Any
 
-DOMAIN = "roomba_v4"
+DOMAIN = "vacufy"
 # Entities whose availability is capability-gated by design.
 OPTIONAL_ENTITIES = {"binary_sensor.bin_full"}
 LOG_LEVELS = {"WARNING", "ERROR", "CRITICAL"}
@@ -66,7 +66,7 @@ def check_entries(base: str, token: str) -> tuple[list[dict[str, Any]], list[str
     ]
     problems: list[str] = []
     if not entries:
-        problems.append("no roomba_v4 config entry found")
+        problems.append("no vacufy config entry found")
     for entry in entries:
         if entry.get("state") != "loaded":
             problems.append(
@@ -91,7 +91,7 @@ def check_states(base: str, token: str, entity_ids: set[str]) -> list[str]:
     ]
     problems: list[str] = []
     if not states:
-        problems.append("no roomba_v4 entity has a state")
+        problems.append("no vacufy entity has a state")
     for state in sorted(states, key=lambda item: item["entity_id"]):
         entity_id = state["entity_id"]
         print(f"  {entity_id} = {state['state']}")
@@ -109,7 +109,7 @@ def check_log(base: str, token: str) -> list[str]:
         for entry in hits
         if entry.get("level") in LOG_LEVELS
     ]
-    print(f"system_log: {len(hits)} roomba entries, {len(problems)} problems")
+    print(f"system_log: {len(hits)} vacufy entries, {len(problems)} problems")
     return problems
 
 
