@@ -16,6 +16,7 @@ dev = [
     "pytest>=7.0",
     "ruff>=0.15",
     "pre-commit>=3.0",
+    "pillow>=10",
     "pytest-homeassistant-custom-component; python_version >= '3.13'",
 ]
 
