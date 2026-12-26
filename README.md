@@ -1,157 +1,202 @@
 # roomba-v4
 
-Local control of iRobot Roomba v4 protocol robots (Combo Max 705 and similar) without cloud dependencies.
+Python client and CLI for iRobot Roomba v4 protocol robots. Provides a typed cloud shadow state client, cloud command publishing, SigV4 REST access, and an optional pure-Python local TLS/MQTT transport.
 
-## Why
+Reference hardware: Roomba Combo Max 705 (`X185040`).
 
-iRobot's v4 protocol (used in newer models like the Combo Max) has no open-source support. The official app requires cloud connectivity. This project reverse-engineers the local MQTT-over-TLS protocol so you can control your robot entirely on your LAN.
+**Status (v0.2.0):** library, CLI, and capture tooling. This release does **not** include a Home Assistant integration.
 
-## Prerequisites
+**Not affiliated with iRobot Corporation.**
 
-- Python 3.10+
-- OpenSSL 3 development headers
-- A C compiler (cc/gcc/clang)
+## Protocol summary
 
-**macOS:**
-```bash
-brew install openssl@3
-```
+What was observed on the reference hardware:
 
-**Debian/Ubuntu:**
-```bash
-sudo apt install libssl-dev
-```
+- **Cloud-only on X185040.** TCP port 8883 returns `RST` during normal operation. Local MQTT control only applies to other models/firmware or possibly a provisioning window, not normal control of this SKU.
+- **Command path:** AWS IoT Core MQTT over WebSocket/TLS on port 443, authenticated with the custom-authorizer credentials returned by `/v2/login`. Commands are published to `{irbtTopics}/things/{BLID}/cmd`. The `irbtTopics` prefix is resolved from the robot's deployment (`svcDeplId`) in the discovery document, not from the login response.
+- **State path:** named device shadows (`ro-currentstate`, `ro-stats`, `ro-configinfo`, `ro-services`) plus the classic shadow for capabilities and configuration. The client subscribes to explicit shadow topics at connect and reconnect time; it does not use wildcard subscriptions.
+- **REST:** `/v1/...` endpoints on the deployment's `httpBaseAuth` endpoint, signed with AWS SigV4 using the login Cognito credentials. `/v1/p2maps` and `/v1/{BLID}/missionhistory` were read successfully with those credentials; no elevated role was needed for those calls.
+- **Discovery:** UDP port 5678 with the `irobotmcs` packet. Replies do not contain the local password.
 
-## Build
-
-Compile the native TLS+MQTT bridge:
-
-```bash
-make -C native
-```
-
-Optionally install the binary to `~/.local/bin`:
-
-```bash
-make -C native install
-```
+[`docs/v4-api.md`](docs/v4-api.md) contains the original MITM capture notes and endpoint reference. Some early conclusions there about named shadows, cloud state, REST permissions, and port 8883 were superseded by live validation. This README and the changelog describe v0.2.0 behaviour.
 
 ## Install
+
+Requires Python 3.10+.
 
 ```bash
 pip install -e ".[dev]"
 ```
 
-## Usage
+Runtime dependencies: `paho-mqtt>=2.0`, `botocore>=1.30`.
 
-### Discover robots on your network
+The pure-Python transport uses the system OpenSSL 3 shared library (`libssl`) at runtime and needs no compilation. The C bridge (default local transport) needs OpenSSL 3 development headers and a C compiler:
+
+```bash
+# Debian/Ubuntu
+sudo apt install libssl-dev
+
+# macOS
+brew install openssl@3
+```
+
+Build the C bridge only for the local bridge path:
+
+```bash
+make -C native
+make -C native install   # optional
+```
+
+## CLI
+
+### Environment variables
+
+| Variable | Purpose |
+|---|---|
+| `IROBOT_EMAIL` | iRobot account email (cloud login) |
+| `IROBOT_PASSWORD` | iRobot account password |
+| `ROOMBA_IP` | Robot address (local commands) |
+| `ROOMBA_BLID` | Robot BLID (local commands) |
+| `ROOMBA_PASSWORD` | Local MQTT password (local commands) |
+
+### Discovery
 
 ```bash
 roomba-v4 discover
+roomba-v4 discover --target 192.0.2.10
+roomba-v4 getblid --target 192.0.2.10
 ```
 
-If broadcast discovery doesn't find anything (common with AP isolation or routers that filter broadcast traffic), target the robot's IP directly:
+`discover` sends to the subnet broadcast address and `255.255.255.255`; when no reply arrives, it falls back to a bounded directed unicast sweep of the local `/24`. `--target` probes one explicit address. `getblid` prints only the BLID.
+
+### Cloud login and state stream
 
 ```bash
-roomba-v4 discover --target 192.168.1.100
-```
+export IROBOT_EMAIL="<account-email>"
+export IROBOT_PASSWORD="<account-password>"
 
-### Get BLID from a known IP
-
-```bash
-roomba-v4 getblid --target 192.168.1.100
-# prints: XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-```
-
-Useful for scripting or initial setup — outputs just the BLID, nothing else.
-
-### Extract the robot password
-
-```bash
 roomba-v4 getpassword
-```
-
-Prompts for your iRobot Home app credentials (email + password), then fetches your robot's MQTT password from the iRobot cloud API. This calls the same API the official app uses — it accesses your own account data, nothing more.
-
-### Cloud MQTT — monitor robot state from the cloud
-
-```bash
-# Set cloud credentials
-export IROBOT_EMAIL="you@example.com"
-export IROBOT_PASSWORD="your-irobot-password"
-
-# Listen for shadow updates (default: 60s)
-roomba-v4 cloud-mqtt
 roomba-v4 cloud-mqtt --duration 120
-roomba-v4 cloud-mqtt --debug   # verbose MQTT logging
 ```
 
-Connects to the iRobot AWS IoT Core MQTT broker via WebSocket, requests device shadows, and logs all messages. Uses `IROBOT_EMAIL` / `IROBOT_PASSWORD` environment variables, or prompts interactively if not set.
+`getpassword` prints robot credentials from the account. `cloud-mqtt` uses the typed state client and prints `NormalizedRobotState.to_dict()` as JSON on each state update. It handles multiple robots on the account.
 
-### Control your robot
+### Local robot commands
 
 ```bash
-# Set credentials
-export ROOMBA_IP=192.168.1.100
-export ROOMBA_BLID=XXXXXXXXXXXXXXXX
-export ROOMBA_PASSWORD=":1:1234567890:secretkey"
+export ROOMBA_IP=192.0.2.10
+export ROOMBA_BLID=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+export ROOMBA_PASSWORD="<local-password>"
 
-# Commands
-roomba-v4 start              # Start vacuuming
-roomba-v4 start --mop        # Vacuum + mop
-roomba-v4 start --mop --wetness 3  # Vacuum + mop (max wetness)
-roomba-v4 stop               # Stop mission
-roomba-v4 dock               # Return to dock
-roomba-v4 pause              # Pause mission
-roomba-v4 resume             # Resume paused mission
+roomba-v4 start
+roomba-v4 start --mop --wetness 2
+roomba-v4 stop
+roomba-v4 dock
+roomba-v4 pause
+roomba-v4 resume
 ```
 
-Credentials can also be passed as arguments:
+These commands use the local transport (`bridge` by default) and require port 8883 to be reachable. On X185040 they fail with connection refused; use `CloudMQTT.publish_command()` instead.
+
+## Python library
+
+### Cloud state
+
+```python
+from roomba_v4.cloud import fetch_robot_credentials
+from roomba_v4.cloud_mqtt import CloudMQTT
+
+robots, iot_creds = fetch_robot_credentials(email, password)
+
+def on_state(state):
+    print(state.to_dict())
+
+client = CloudMQTT(iot_creds, robots=robots, on_state=on_state)
+client.connect()
+state = client.state_for(robots[0]["blid"])
+```
+
+The client keeps per-BLID state (`states`, `state_for(blid)`), cached shadow documents (`shadow_document()`, `shadow_documents()`), and pending deltas (`pending_deltas()`). `parse_shadow()` is available for offline parsing of shadow payloads.
+
+State handling:
+
+- `get/accepted` replaces the cached document; `update/accepted` merges reported keys; `update/delta` is kept as pending desired state and never mutates reported state.
+- Documents whose shadow version is not newer than the last applied version are discarded.
+- `available` reflects whether runtime keys are present; `stale` reflects age and availability.
+- Token, signature, password, and session fields are redacted from output.
+
+State dataclasses include `NormalizedRobotState`, `Capabilities`, `RobotIdentity`, `MissionState`, `BatteryState`, `BinState`, `TankState`, `MopState`, `ErrorState`, `ReadinessState`, `PositionState`, `MapState`, and `ShadowDocument`. Unknown error and readiness codes are preserved as `UNKNOWN_ERROR` / `UNKNOWN_<code>`.
+
+### Cloud command
+
+```python
+client.publish_command(
+    blid,
+    "start",
+    params={"operatingMode": 2, "suctionLevel": 1},
+    p2map_id="<map-id>",
+    regions=[
+        {"region_id": "<room-id>", "type": "rid", "params": {"operatingMode": 2}}
+    ],
+)
+```
+
+`publish_command()` sends simple payloads or routine payloads (with `robot_id`, `p2map_id`, `regions`, `params`) to the robot's `cmd` topic and caches the last command locally.
+
+### REST
+
+```python
+from roomba_v4.cloud import discover_endpoints
+from roomba_v4.rest import RestClient
+
+robots, iot_creds = fetch_robot_credentials(email, password)
+robot = robots[0]
+
+client = RestClient(robot["http_base_auth"], iot_creds["cognito_credentials"])
+maps = client.get(f"/v1/p2maps?robotId={robot['blid']}&visible=true")
+history = client.get(f"/v1/{robot['blid']}/missionhistory")
+```
+
+### Local transport
+
+```python
+from roomba_v4.robot import Robot
+
+robot = Robot(ip, blid, password, transport="python")  # default: "bridge"
+robot.connect()
+```
+
+`RobotTransport` implements the MQTT subset over TLS 1.2 in Python and `ctypes` against the system `libssl`. The signature-algorithm workaround is applied to its own `SSL_CTX` only. It runs connection I/O on a background thread, reconnects with backoff, and sends keepalive pings.
+
+## State model and limitations
+
+- Observed live phases: `charge`, `run`, `padWash`, `hmPostMsn`, `evac`. They map to `docked`, `cleaning`, `returning`, and `error` activities.
+- `mop.*` fields (pad status, wetness, tank levels) stayed `unknown`/`null` in live captures, including during a mop mission. The raw `dock` object contains additional subsystem states that this release does not model. Mission history does not expose tank levels.
+- Live position is not published in the shadows on X185040 (`cap.pose = false`); `position` stays `null`. Map updates arrive on `{irbtTopics}/things/{BLID}/livemap/update` as presigned raw-map URLs. `tools/capture_livemap.py` records that channel read-only; decoding the raw maps is not part of this release.
+- Mission history is newest-first (`missions[0]` is the latest record). `wlBars` and `startEndWlBars` are Wi-Fi signal histograms, not tank levels.
+- Command coverage is simple commands plus `start` with parameters/regions. Other routines were not validated.
+- Endpoints, Cognito roles, IoT policies, and shadow schemas are controlled by iRobot and can change without notice.
+
+## Tools
+
+- `tools/mitm_irobot.py` — mitmproxy addon that writes iRobot cloud traffic to JSONL with secret fields redacted.
+- `tools/capture_api_flow.py` — runs the discovery, Gigya, and iRobot login flow through a local proxy.
+- `tools/mitm_auth_capture.py` — auth-flow capture helper.
+- `tools/analyze_captures.py` — summarizes captured JSONL traffic.
+- `tools/capture_livemap.py` — read-only capture of shadow state and livemap messages to JSONL; resolves `irbtTopics` per `svcDeplId` and reports denied subscriptions. Sends no commands.
 
 ```bash
-roomba-v4 start --ip 192.168.1.100 --blid XXXX --password ":1:..."
+IROBOT_EMAIL="<account-email>" IROBOT_PASSWORD="<account-password>" \
+  python tools/capture_livemap.py --duration 900 --out livemap.jsonl
 ```
 
-## Configuration
+## Tests
 
-| Environment variable | Description |
-|---|---|
-| `ROOMBA_IP` | Robot IP address |
-| `ROOMBA_BLID` | Robot BLID (from discovery or hostname) |
-| `ROOMBA_PASSWORD` | Robot MQTT password (use `roomba-v4 getpassword` to retrieve it) |
-| `IROBOT_EMAIL` | iRobot Home app email (for `cloud-mqtt` / `getpassword`) |
-| `IROBOT_PASSWORD` | iRobot Home app password (for `cloud-mqtt` / `getpassword`) |
-
-## Architecture
-
-```
-┌──────────────┐       Unix socket       ┌──────────────────┐     TLS+MQTT     ┌─────────┐
-│  Python CLI  │ ◄────────────────────► │  mqtt_bridge (C)  │ ◄──────────────► │  Roomba  │
-│  (robot.py)  │   line-based protocol   │  OpenSSL + MQTT   │   port 8883      │          │
-└──────────────┘                         └──────────────────┘                   └─────────┘
+```bash
+pytest tests/ -v
 ```
 
-- **`mqtt_bridge`** (C): Handles TLS 1.2 with cipher/sigalgs workarounds and implements MQTT 3.1.1 packet encoding. Communicates with Python via a Unix domain socket using a simple line protocol (`CONNECT`, `SUB`, `PUB`, `PING`, `DISCONNECT`).
-- **`robot.py`**: High-level Python API wrapping the bridge. Sends JSON commands on the `cmd` MQTT topic.
-- **`discovery.py`**: UDP discovery on port 5678. Sends to both subnet broadcast and `255.255.255.255`, or to a specific target IP via `--target`.
-- **`cloud.py`**: Fetches robot credentials from the iRobot cloud API (Gigya auth + iRobot login).
-- **`cloud_mqtt.py`**: Cloud MQTT client — connects to AWS IoT Core via WebSocket using the custom authorizer credentials from `cloud.py`.
-- **`__main__.py`**: CLI entry point.
-
-## Protocol Notes
-
-- The robot uses TLS 1.2 on port 8883 with a self-signed certificate.
-- The robot's TLS implementation has broken RSA-PSS signatures. The bridge forces PKCS1v1.5 (`RSA+SHA256`) via OpenSSL sigalgs configuration.
-- MQTT 3.1.1 with BLID as client ID, username, and password.
-- Commands are JSON payloads published to the `cmd` topic with `initiator: "localApp"`.
-- Discovery uses the `"irobotmcs"` magic packet on UDP port 5678.
-
-## Known Limitations
-
-- **No state feedback**: The robot does not publish any MQTT messages. Control is command-only (fire-and-forget).
-- **Broadcast discovery may fail**: Some networks block UDP broadcast (AP isolation, router filtering). Use `--target <IP>` as a workaround.
-- **Single robot**: The bridge handles one connection at a time.
-- **Password extraction**: `getpassword` requires your iRobot cloud account credentials. The Gigya/iRobot API may change without notice.
+The offline suite covers the mock MQTT broker, shadow normalization, REST signing and routing, discovery including the unicast sweep, the C bridge protocol, the pure-Python transport with fault injection, and the CLI. It does not require a robot or a cloud account.
 
 ## License
 
