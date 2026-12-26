@@ -486,3 +486,37 @@ async def test_only_configured_robot_is_controlled(hass, monkeypatch):
     assert coordinator.robot["blid"] == ROBOT_A["blid"]
     assert client.robots == [ROBOT_A]
     assert all(r["blid"] != BLID_B for r in client.robots)
+
+
+async def test_clean_room_service_targets_region_and_rejects_unknown(hass, monkeypatch):
+    _entry, client = await setup_component(hass, monkeypatch)
+
+    await hass.services.async_call(
+        "roomba_v4",
+        "clean_room",
+        {"entity_id": "vacuum.test_roomba", "room": "hall"},
+        blocking=True,
+    )
+    call = client.calls[-1]
+    assert call["command"] == "start"
+    assert call["params"] == {"operatingMode": 2, "suctionLevel": 1}
+    assert call["regions"] == [
+        {"region_id": "13", "type": "rid", "params": {"operatingMode": 2}}
+    ]
+    assert call["qos"] == 1
+
+    await hass.services.async_call(
+        "roomba_v4",
+        "clean_room",
+        {"entity_id": "vacuum.test_roomba", "room": "14"},
+        blocking=True,
+    )
+    assert client.calls[-1]["regions"][0]["region_id"] == "14"
+
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "roomba_v4",
+            "clean_room",
+            {"entity_id": "vacuum.test_roomba", "room": "Garage"},
+            blocking=True,
+        )

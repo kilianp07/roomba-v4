@@ -4,20 +4,32 @@ from __future__ import annotations
 
 from typing import Any
 
+import voluptuous as vol
+
 from homeassistant.components.vacuum import (
     StateVacuumEntity,
     VacuumActivity,
     VacuumEntityFeature,
 )
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv, entity_platform
 
 from .coordinator import RoombaV4Coordinator
 from .entity import RoombaV4Entity
+
+SERVICE_CLEAN_ROOM = "clean_room"
 
 
 async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> None:
     del hass
     coordinator: RoombaV4Coordinator = entry.runtime_data
     async_add_entities([RoombaV4Vacuum(coordinator)])
+    platform = entity_platform.async_get_current_platform()
+    platform.async_register_entity_service(
+        SERVICE_CLEAN_ROOM,
+        {vol.Required("room"): cv.string},
+        "async_clean_room",
+    )
 
 
 class RoombaV4Vacuum(RoombaV4Entity, StateVacuumEntity):
@@ -72,3 +84,21 @@ class RoombaV4Vacuum(RoombaV4Entity, StateVacuumEntity):
     async def async_locate(self, **kwargs: Any) -> None:
         del kwargs
         await self.coordinator.async_find()
+
+    async def async_clean_room(self, room: str) -> None:
+        wanted = room.strip()
+        match = next(
+            (
+                item
+                for item in self.coordinator.rooms
+                if item["id"] == wanted
+                or item["name"].strip().casefold() == wanted.casefold()
+            ),
+            None,
+        )
+        if match is None:
+            names = ", ".join(item["name"] for item in self.coordinator.rooms)
+            raise HomeAssistantError(
+                f"Unknown room {room!r}. Known rooms: {names or 'none'}"
+            )
+        await self.coordinator.async_start_region(match["id"])

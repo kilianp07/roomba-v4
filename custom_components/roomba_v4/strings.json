@@ -126,5 +126,17 @@
         }
       }
     }
+  },
+  "services": {
+    "clean_room": {
+      "name": "Clean room",
+      "description": "Start a cleaning cycle in one mapped room using the selected cleaning mode and suction level.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room name as exposed by the vacuum's rooms attribute, or its region id."
+        }
+      }
+    }
   }
 }

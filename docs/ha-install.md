@@ -102,6 +102,13 @@ Entity IDs are derived from those names on first install. Existing
 installations keep the entity IDs recorded in the registry when the
 integration is upgraded.
 
+### Services
+
+- **`roomba_v4.clean_room`** — target the vacuum entity, field `room`: a room
+  name from its `rooms` attribute (case-insensitive) or a region id. Sends a
+  region `start` command using the selected cleaning mode and suction level.
+  An unknown room raises an error listing the known rooms.
+
 ### Availability, state outdated and cloud connection
 
 Normal entities (vacuum, sensors, selects, bin sensors) are available only
@@ -170,7 +177,8 @@ Find the exact message in the configuration dialog or in
   local MQTT port 8883 is closed (connection refused); state and commands go
   through the iRobot cloud. See `docs/v4-api.md`.
 - **Basic commands only**: start (also resumes from pause), stop, pause, return
-  to dock, locate. Cleaning by room and saved routines are not available yet.
+  to dock, locate, and cleaning one mapped room through the
+  `roomba_v4.clean_room` service. Saved routines are not available yet.
 - **No map entities yet**: maps and room names are not exposed as entities.
 - **Model-dependent sensors**: sensors are only created when the robot reports
   the underlying data (e.g. no bin-full sensor on robots without a bin-full
