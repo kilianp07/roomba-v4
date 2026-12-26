@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Vacufy "Flux" brand icon (pure stdlib, deterministic).
+"""Generate the Vacufy "sweep" brand icon (pure stdlib, deterministic).
 
 Writes:
   custom_components/vacufy/brand/icon.png    256x256 RGBA
@@ -7,16 +7,19 @@ Writes:
   assets/brand/icon.svg                      vector source (viewBox 0 0 256 256)
 
 Geometry (256-unit canvas, no outer margin):
-  rounded tile #0B2420 rx 62, transparent corners
-  outer chevron #F4F0E6 M61 86 L128 180 L195 86, stroke 24, round caps/joins
-  inner chevron #28D6A6 M81 70 L128 140 L175 70, stroke 11, round caps/joins
-  coral dot #FF6B4A cx 194 cy 52 r 11
+  paper tile #F4F0E6, rounded square rx 40, transparent corners
+  sweep trajectory #0B2420, stroke 26, round caps/joins:
+      three passes across the tile joined by two U-turns, drawn with a
+      slight hand bow, returning into the dock
+  dock dot #FF6B4A, circle r 26 centred on the trajectory endpoint
+
 Flat fills only: no gradients, shadows, text or outer margin.
 """
 
 from __future__ import annotations
 
 import argparse
+import itertools
 import math
 import pathlib
 import struct
@@ -28,27 +31,40 @@ ASSETS_BRAND_DIR = ROOT / "assets" / "brand"
 
 SIZES = {"icon.png": 256, "icon@2x.png": 512}
 
+PAPER = (0xF4, 0xF0, 0xE6)  # #F4F0E6
 INK = (0x0B, 0x24, 0x20)  # #0B2420
-CREAM = (0xF4, 0xF0, 0xE6)  # #F4F0E6
-MINT = (0x28, 0xD6, 0xA6)  # #28D6A6
 CORAL = (0xFF, 0x6B, 0x4A)  # #FF6B4A
 
 # Geometry in the 256-unit viewBox.
 VIEWBOX = 256.0
-TILE_RADIUS = 62.0
-OUTER_PATH = ((61.0, 86.0), (128.0, 180.0), (195.0, 86.0))
-OUTER_STROKE = 24.0
-INNER_PATH = ((81.0, 70.0), (128.0, 140.0), (175.0, 70.0))
-INNER_STROKE = 11.0
-DOT_CENTER = (194.0, 52.0)
-DOT_RADIUS = 11.0
+TILE_RADIUS = 40.0
+STROKE = 26.0
+DOT_CENTER = (168.0, 185.0)
+DOT_RADIUS = 26.0
+
+# Sweep trajectory: three passes joined by two U-turns, ending in the dock.
+# Cubic passes keep horizontal tangents so they flow into the circular turns.
+PASSES = (
+    # top pass: entry inset from the left turn, slight lift to the right
+    ((84.0, 62.0), (116.0, 62.0), (148.0, 59.0), (180.0, 59.0)),
+    # middle pass: longer return, slight lift to the left
+    ((180.0, 131.0), (148.0, 131.0), (112.0, 128.0), (74.0, 128.0)),
+    # bottom pass: final run curving up into the dock
+    ((74.0, 194.0), (112.0, 194.0), (142.0, 187.0), (168.0, 185.0)),
+)
+# U-turns: (centre x, centre y, radius, start degrees, end degrees).
+TURNS = (
+    (180.0, 95.0, 36.0, -90.0, 90.0),  # right turn, top -> middle
+    (74.0, 161.0, 33.0, 270.0, 90.0),  # left turn, middle -> bottom
+)
+CURVE_STEPS = 32
+TURN_STEPS = 40
 
 SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Vacufy">
   <title>Vacufy</title>
-  <rect width="256" height="256" rx="62" fill="#0B2420"/>
-  <path d="M61 86 L128 180 L195 86" fill="none" stroke="#F4F0E6" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M81 70 L128 140 L175 70" fill="none" stroke="#28D6A6" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="194" cy="52" r="11" fill="#FF6B4A"/>
+  <rect width="256" height="256" rx="40" fill="#F4F0E6"/>
+  <path d="M84 62C116 62 148 59 180 59A36 36 0 0 1 180 131C148 131 112 128 74 128A33 33 0 0 0 74 194C112 194 142 187 168 185" fill="none" stroke="#0B2420" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="168" cy="185" r="26" fill="#FF6B4A"/>
 </svg>
 """
 
@@ -57,8 +73,50 @@ def clamp(v: float) -> float:
     return 0.0 if v < 0.0 else min(v, 1.0)
 
 
-def blend(dst: tuple[float, float, float], src, alpha: float) -> tuple[float, ...]:
-    return tuple(d + (s - d) * alpha for d, s in zip(dst, src))
+def cubic_point(p0, p1, p2, p3, t: float) -> tuple[float, float]:
+    mt = 1.0 - t
+    x = (
+        mt**3 * p0[0]
+        + 3.0 * mt * mt * t * p1[0]
+        + 3.0 * mt * t * t * p2[0]
+        + t**3 * p3[0]
+    )
+    y = (
+        mt**3 * p0[1]
+        + 3.0 * mt * mt * t * p1[1]
+        + 3.0 * mt * t * t * p2[1]
+        + t**3 * p3[1]
+    )
+    return x, y
+
+
+def trajectory_points() -> list[tuple[float, float]]:
+    """Sample the continuous sweep trajectory top-left -> dock."""
+    points: list[tuple[float, float]] = []
+
+    def add(point: tuple[float, float]) -> None:
+        if (
+            not points
+            or abs(points[-1][0] - point[0]) > 1e-9
+            or abs(points[-1][1] - point[1]) > 1e-9
+        ):
+            points.append(point)
+
+    for i in range(CURVE_STEPS + 1):
+        add(cubic_point(*PASSES[0], i / CURVE_STEPS))
+    for cx, cy, radius, a0, a1 in TURNS[:1]:
+        for i in range(TURN_STEPS + 1):
+            angle = math.radians(a0 + (a1 - a0) * i / TURN_STEPS)
+            add((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
+    for i in range(CURVE_STEPS + 1):
+        add(cubic_point(*PASSES[1], i / CURVE_STEPS))
+    for cx, cy, radius, a0, a1 in TURNS[1:]:
+        for i in range(TURN_STEPS + 1):
+            angle = math.radians(a0 + (a1 - a0) * i / TURN_STEPS)
+            add((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
+    for i in range(CURVE_STEPS + 1):
+        add(cubic_point(*PASSES[2], i / CURVE_STEPS))
+    return points
 
 
 def rounded_rect_sdf(px: float, py: float, size: float, radius: float) -> float:
@@ -69,35 +127,72 @@ def rounded_rect_sdf(px: float, py: float, size: float, radius: float) -> float:
     return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - radius
 
 
-def segment_distance(px: float, py: float, a, b) -> float:
-    ax, ay = a
-    bx, by = b
-    dx, dy = bx - ax, by - ay
-    denom = dx * dx + dy * dy
-    t = 0.0 if denom == 0.0 else clamp(((px - ax) * dx + (py - ay) * dy) / denom)
-    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+def _segments(points: list[tuple[float, float]]):
+    segments = []
+    for (ax, ay), (bx, by) in itertools.pairwise(points):
+        segments.append(
+            (
+                ax,
+                ay,
+                bx - ax,
+                by - ay,
+                min(ax, bx),
+                min(ay, by),
+                max(ax, bx),
+                max(ay, by),
+                (bx - ax) ** 2 + (by - ay) ** 2,
+            )
+        )
+    return segments
 
 
-def polyline_sdf(px: float, py: float, points, stroke: float) -> float:
-    """Signed distance to a round-capped, round-joined stroke."""
-    d = min(
-        segment_distance(px, py, points[i], points[i + 1])
-        for i in range(len(points) - 1)
-    )
-    return d - stroke / 2.0
+def _build_grid(
+    points: list[tuple[float, float]], cell: float = 16.0, pad: float = 15.0
+):
+    """Bucket trajectory segments into cells expanded by pad (viewBox units)."""
+    segments = _segments(points)
+    grid: dict[tuple[int, int], list[tuple]] = {}
+    for seg in segments:
+        _, _, _, _, minx, miny, maxx, maxy, _ = seg
+        x0 = math.floor((minx - pad) / cell)
+        x1 = math.floor((maxx + pad) / cell)
+        y0 = math.floor((miny - pad) / cell)
+        y1 = math.floor((maxy + pad) / cell)
+        for gx in range(x0, x1 + 1):
+            for gy in range(y0, y1 + 1):
+                grid.setdefault((gx, gy), []).append(seg)
+    return grid, cell
+
+
+def _polyline_distance(px: float, py: float, segments) -> float:
+    best = math.inf
+    for ax, ay, dx, dy, _, _, _, _, length2 in segments:
+        if length2 == 0.0:
+            t = 0.0
+        else:
+            t = ((px - ax) * dx + (py - ay) * dy) / length2
+            t = max(0.0, min(1.0, t))
+        d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+        best = min(best, d)
+    return best
 
 
 def render(size: int) -> bytes:
     """Render RGBA rows (filter byte 0 per row) at the requested pixel size."""
     scale = size / VIEWBOX
+    grid, cell = _build_grid(trajectory_points())
+    half = STROKE / 2.0
+    cx, cy = DOT_CENTER
+    r = DOT_RADIUS
+
     rows = bytearray()
     for y in range(size):
         rows.append(0)  # PNG filter: None
+        vy = (y + 0.5) / scale
+        gy = math.floor(vy / cell)
         for x in range(size):
             vx = (x + 0.5) / scale
-            vy = (y + 0.5) / scale
 
-            # Tile coverage (antialiased ~1 output pixel).
             tile_cov = clamp(
                 0.5 - rounded_rect_sdf(vx, vy, VIEWBOX, TILE_RADIUS) * scale
             )
@@ -105,27 +200,25 @@ def render(size: int) -> bytes:
                 rows += b"\x00\x00\x00\x00"
                 continue
 
-            rgb = (float(INK[0]), float(INK[1]), float(INK[2]))
-            shapes = (
-                (polyline_sdf(vx, vy, OUTER_PATH, OUTER_STROKE), CREAM),
-                (polyline_sdf(vx, vy, INNER_PATH, INNER_STROKE), MINT),
-                (
-                    math.hypot(vx - DOT_CENTER[0], vy - DOT_CENTER[1]) - DOT_RADIUS,
-                    CORAL,
-                ),
-            )
-            for sdf, color in shapes:
-                cov = clamp(0.5 - sdf * scale)
-                if cov > 0.0:
-                    rgb = blend(rgb, color, cov)
+            rgb = (float(PAPER[0]), float(PAPER[1]), float(PAPER[2]))
 
-            alpha = round(tile_cov * 255.0)
+            segs = grid.get((math.floor(vx / cell), gy))
+            if segs:
+                d = _polyline_distance(vx, vy, segs)
+                cov = clamp(0.5 - (d - half) * scale)
+                if cov > 0.0:
+                    rgb = tuple(c + (INK[i] - c) * cov for i, c in enumerate(rgb))
+
+            dot_cov = clamp(0.5 - (math.hypot(vx - cx, vy - cy) - r) * scale)
+            if dot_cov > 0.0:
+                rgb = tuple(c + (CORAL[i] - c) * dot_cov for i, c in enumerate(rgb))
+
             rows += bytes(
                 (
                     round(rgb[0]),
                     round(rgb[1]),
                     round(rgb[2]),
-                    alpha,
+                    round(tile_cov * 255.0),
                 )
             )
     return bytes(rows)
