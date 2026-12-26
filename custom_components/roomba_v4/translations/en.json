@@ -15,20 +15,36 @@
       },
       "robot": {
         "title": "Choose a robot",
-        "description": "This account has several robots. Pick the one this entry should control.",
+        "description": "The account {email} has several robots. Pick the one this entry should control.",
         "data": {
           "blid": "Robot"
         },
         "data_description": {
-          "blid": "One entry controls exactly one robot."
+          "blid": "Only the selected robot is controlled by this entry."
         }
       },
       "reauth_confirm": {
         "title": "Re-authenticate iRobot account",
-        "description": "The iRobot cloud rejected the stored credentials. Enter them again.",
+        "description": "Re-enter your iRobot Home email and password to refresh this entry. Account: {email}. Robot: {robot}.",
         "data": {
           "email": "Email",
           "password": "Password"
+        },
+        "data_description": {
+          "email": "Email address of your iRobot Home account.",
+          "password": "Password of your iRobot Home account."
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Roomba v4",
+        "description": "Update the iRobot account or pick a different robot for this entry.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "email": "Email address of your iRobot Home account.",
+          "password": "Password of your iRobot Home account."
         }
       }
     },
@@ -39,9 +55,11 @@
     },
     "abort": {
       "already_configured": "This robot is already configured.",
+      "all_robots_configured": "All robots on this iRobot account are already configured.",
       "no_robots_found": "No robots were found on this iRobot account.",
       "reauth_successful": "Re-authentication succeeded.",
-      "robot_not_found": "This robot is no longer on the iRobot account linked to this entry. Delete this entry and add the robot again."
+      "reconfigure_successful": "Reconfiguration succeeded.",
+      "robot_not_found": "This robot is no longer on the iRobot account linked to this entry. Use Reconfigure to choose another robot from the account."
     }
   },
   "entity": {
@@ -50,7 +68,7 @@
         "name": "Battery"
       },
       "phase": {
-        "name": "Phase",
+        "name": "Cleaning phase",
         "state": {
           "run": "Cleaning",
           "charge": "Charging",
@@ -72,21 +90,21 @@
         "name": "Error"
       },
       "mission": {
-        "name": "Mission"
+        "name": "Current mission"
       }
     },
     "binary_sensor": {
       "cloud_connected": {
-        "name": "Cloud connected"
+        "name": "Cloud connection"
       },
       "stale": {
-        "name": "Stale"
+        "name": "State outdated"
       },
       "bin_full": {
-        "name": "Bin full"
+        "name": "Dust bin full"
       },
       "bin_present": {
-        "name": "Bin present"
+        "name": "Dust bin present"
       }
     },
     "select": {

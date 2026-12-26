@@ -304,6 +304,294 @@ async def test_robot_choice_unknown_robot_uses_dedicated_error(hass, monkeypatch
     assert result["errors"] == {"blid": "unknown_robot"}
 
 
+@pytest.mark.parametrize(
+    ("message", "error"),
+    [
+        ("Gigya login failed: bad credentials", "invalid_auth"),
+        ("iRobot login failed: HTTP 401 — forbidden", "invalid_auth"),
+        ("Failed to fetch discovery endpoints: offline", "cannot_connect"),
+    ],
+)
+async def test_reconfigure_login_errors_are_mapped(hass, monkeypatch, message, error):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry.add_to_hass(hass)
+
+    def fake_login(email, password):
+        raise CloudError(message)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+    assert result["errors"] == {"base": error}
+    assert entry.data["email"] == EMAIL
+
+
+async def test_reauth_form_exposes_account_and_robot_placeholders(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry.add_to_hass(hass)
+
+    result = await entry.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+    placeholders = result["description_placeholders"]
+    assert placeholders["email"] == EMAIL
+    assert placeholders["robot"] == "Test Roomba"
+    # The stored account e-mail is offered as the form default.
+    prefilled = result["data_schema"]({"password": "placeholder"})
+    assert prefilled["email"] == EMAIL
+
+
+async def test_robot_form_exposes_account_placeholder(hass, monkeypatch):
+    def fake_login(email, password):
+        return [dict(ROBOT_A), dict(ROBOT_B)], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await _start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "robot"
+    assert result["description_placeholders"] == {"email": EMAIL}
+
+
+async def test_all_robots_configured_aborts(hass, monkeypatch):
+    def fake_login(email, password):
+        return [dict(ROBOT_A), dict(ROBOT_B)], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+    MockConfigEntry(
+        domain=DOMAIN, unique_id=BLID_A, data=entry_data(ROBOT_A)
+    ).add_to_hass(hass)
+    MockConfigEntry(
+        domain=DOMAIN, unique_id=BLID_B, data=entry_data(ROBOT_B)
+    ).add_to_hass(hass)
+
+    result = await _start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "all_robots_configured"
+
+
+async def test_reconfigure_updates_credentials_in_place(hass, monkeypatch):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data={
+            **entry_data(ROBOT_A),
+            "email": "old@example.invalid",
+            "password": "old-password",
+        },
+    )
+    entry.add_to_hass(hass)
+
+    def fake_login(email, password):
+        assert email == EMAIL
+        assert password == ACCOUNT_PASSWORD
+        return [dict(ROBOT_A)], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+    prefilled = result["data_schema"]({"password": "placeholder"})
+    assert prefilled["email"] == "old@example.invalid"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["email"] == EMAIL
+    assert entry.data["password"] == ACCOUNT_PASSWORD
+    assert entry.unique_id == BLID_A
+    assert entry.title == "Test Roomba"
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+
+
+async def test_reconfigure_can_switch_to_another_robot(hass, monkeypatch):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry.add_to_hass(hass)
+
+    def fake_login(email, password):
+        return [dict(ROBOT_A), dict(ROBOT_B)], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "robot"
+    assert result["description_placeholders"] == {"email": EMAIL}
+    options = _field_selector(result, "blid")
+    assert set(options.container) == {BLID_A, BLID_B}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"blid": BLID_B}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.unique_id == BLID_B
+    assert entry.title == "Second Roomba"
+    assert entry.data["blid"] == BLID_B
+    assert entry.data["name"] == "Second Roomba"
+    assert entry.data["email"] == EMAIL
+    assert entry.data["password"] == ACCOUNT_PASSWORD
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+
+
+async def test_reconfigure_reattaches_when_robot_left_account(hass, monkeypatch):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry.add_to_hass(hass)
+
+    def fake_login(email, password):
+        return [dict(ROBOT_B)], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.unique_id == BLID_B
+    assert entry.data["blid"] == BLID_B
+    assert entry.title == "Second Roomba"
+
+
+async def test_reconfigure_robot_menu_excludes_other_entries(hass, monkeypatch):
+    entry_a = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry_a.add_to_hass(hass)
+    MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_B,
+        title="Second Roomba",
+        data=entry_data(ROBOT_B),
+    ).add_to_hass(hass)
+
+    def fake_login(email, password):
+        return [dict(ROBOT_A), dict(ROBOT_B)], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await entry_a.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "robot"
+    options = _field_selector(result, "blid")
+    assert set(options.container) == {BLID_A}
+
+    flow = hass.config_entries.flow._progress[result["flow_id"]]
+    result = await flow.async_step_robot({"blid": BLID_B})
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "robot"
+    assert result["errors"] == {"blid": "unknown_robot"}
+    assert entry_a.unique_id == BLID_A
+
+
+async def test_reconfigure_aborts_when_target_robot_belongs_to_other_entry(
+    hass, monkeypatch
+):
+    entry_a = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry_a.add_to_hass(hass)
+    MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_B,
+        title="Second Roomba",
+        data=entry_data(ROBOT_B),
+    ).add_to_hass(hass)
+
+    def fake_login(email, password):
+        return [dict(ROBOT_B)], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await entry_a.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry_a.unique_id == BLID_A
+
+
+async def test_reconfigure_aborts_when_account_has_no_robots(hass, monkeypatch):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry.add_to_hass(hass)
+
+    def fake_login(email, password):
+        return [], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "no_robots_found"
+    assert entry.unique_id == BLID_A
+
+
 async def test_reauth_aborts_when_robot_left_the_account(hass, monkeypatch):
     entry = MockConfigEntry(
         domain=DOMAIN,

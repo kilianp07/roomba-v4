@@ -7,7 +7,7 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlowResult
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     TextSelector,
@@ -58,10 +58,18 @@ def _credentials_schema(*, email_default: str | None = None) -> vol.Schema:
 
 
 def _robot_entry_data(
-    *, email: str, password: str, robot: dict[str, Any]
+    *,
+    email: str,
+    password: str,
+    robot: dict[str, Any],
+    previous_name: str | None = None,
 ) -> dict[str, str]:
     blid = str(robot["blid"]).upper()
-    name = str(robot.get("name") or "").strip() or f"Roomba {blid[-4:]}"
+    name = (
+        str(robot.get("name") or "").strip()
+        or str(previous_name or "").strip()
+        or f"Roomba {blid[-4:]}"
+    )
     return {
         CONF_EMAIL: email,
         CONF_PASSWORD: password,
@@ -91,12 +99,30 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             cloud.fetch_robot_credentials, email, password
         )
 
+    async def _async_login_robots(
+        self, email: str, password: str, *, context: str
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """Log in and return the robots listed on the account plus any error key."""
+        try:
+            robots, _iot_creds = await self._async_login(email, password)
+        except (cloud.CloudError, OSError) as exc:
+            _LOGGER.debug("iRobot %s failed (%s)", context, type(exc).__name__)
+            return [], classify_cloud_error(exc)
+        return [robot for robot in robots if str(robot.get("blid") or "").strip()], None
+
     @callback
-    def _existing_blids(self) -> set[str]:
+    def _existing_blids(self, *, exclude_entry_id: str | None = None) -> set[str]:
         return {
             str(entry.unique_id or entry.data.get(CONF_BLID) or "").upper()
             for entry in self._async_current_entries()
+            if entry.entry_id != exclude_entry_id
         }
+
+    @callback
+    def _reconfigure_entry(self) -> ConfigEntry | None:
+        if self.source == config_entries.SOURCE_RECONFIGURE:
+            return self._get_reconfigure_entry()
+        return None
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -105,13 +131,12 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             email = str(user_input[CONF_EMAIL]).strip()
             password = str(user_input[CONF_PASSWORD])
-            try:
-                robots, _iot_creds = await self._async_login(email, password)
-            except (cloud.CloudError, OSError) as exc:
-                _LOGGER.debug("iRobot login failed (%s)", type(exc).__name__)
-                errors["base"] = classify_cloud_error(exc)
+            robots, error = await self._async_login_robots(
+                email, password, context="login"
+            )
+            if error is not None:
+                errors["base"] = error
             else:
-                robots = [r for r in robots if str(r.get("blid") or "").strip()]
                 if not robots:
                     return self.async_abort(reason="no_robots_found")
                 self._email = email
@@ -131,19 +156,26 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
-        existing = self._existing_blids()
+        reconfigure_entry = self._reconfigure_entry()
+        existing = self._existing_blids(
+            exclude_entry_id=reconfigure_entry.entry_id
+            if reconfigure_entry is not None
+            else None
+        )
         available = [
             robot
             for robot in self._robots
             if str(robot.get("blid") or "").upper() not in existing
         ]
         if not available:
-            return self.async_abort(reason="already_configured")
+            return self.async_abort(reason="all_robots_configured")
 
         if user_input is not None:
             robot = find_robot(available, str(user_input[CONF_BLID]))
             if robot is None:
                 errors[CONF_BLID] = "unknown_robot"
+            elif reconfigure_entry is not None:
+                return self._async_finish_reconfigure(reconfigure_entry, robot)
             else:
                 return await self._async_create_entry(robot)
 
@@ -160,6 +192,7 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 }
             ),
             errors=errors,
+            description_placeholders={"email": self._email},
         )
 
     async def _async_create_entry(self, robot: dict[str, Any]) -> ConfigFlowResult:
@@ -170,6 +203,62 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             email=self._email, password=self._password, robot=robot
         )
         return self.async_create_entry(title=data[CONF_NAME], data=data)
+
+    @callback
+    def _async_finish_reconfigure(
+        self, entry: ConfigEntry, robot: dict[str, Any]
+    ) -> ConfigFlowResult:
+        blid = str(robot["blid"]).upper()
+        previous_blid = str(entry.unique_id or entry.data.get(CONF_BLID) or "").upper()
+        data = _robot_entry_data(
+            email=self._email,
+            password=self._password,
+            robot=robot,
+            previous_name=entry.data.get(CONF_NAME) if blid == previous_blid else None,
+        )
+        return self.async_update_reload_and_abort(
+            entry,
+            unique_id=blid,
+            title=data[CONF_NAME],
+            data=data,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            email = str(user_input[CONF_EMAIL]).strip()
+            password = str(user_input[CONF_PASSWORD])
+            robots, error = await self._async_login_robots(
+                email, password, context="reconfigure login"
+            )
+            if error is not None:
+                errors["base"] = error
+            else:
+                if not robots:
+                    return self.async_abort(reason="no_robots_found")
+                self._email = email
+                self._password = password
+                self._robots = robots
+                if len(robots) == 1:
+                    robot = robots[0]
+                    blid = str(robot["blid"]).upper()
+                    other_entries = self._existing_blids(
+                        exclude_entry_id=entry.entry_id
+                    )
+                    if blid in other_entries:
+                        return self.async_abort(reason="already_configured")
+                    return self._async_finish_reconfigure(entry, robot)
+                return await self.async_step_robot()
+
+        suggested_email = entry.data.get(CONF_EMAIL, "")
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_credentials_schema(email_default=suggested_email),
+            errors=errors,
+        )
 
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
         del entry_data
@@ -183,29 +272,31 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             email = str(user_input[CONF_EMAIL]).strip()
             password = str(user_input[CONF_PASSWORD])
-            try:
-                robots, _iot_creds = await self._async_login(email, password)
-            except (cloud.CloudError, OSError) as exc:
-                _LOGGER.debug("iRobot reauth failed (%s)", type(exc).__name__)
-                errors["base"] = classify_cloud_error(exc)
+            robots, error = await self._async_login_robots(
+                email, password, context="reauth"
+            )
+            if error is not None:
+                errors["base"] = error
             else:
                 blid = str(entry.unique_id or entry.data.get(CONF_BLID) or "").upper()
                 robot = find_robot(robots, blid)
                 if robot is None:
                     return self.async_abort(reason="robot_not_found")
-                else:
-                    data = _robot_entry_data(
-                        email=email, password=password, robot=robot
-                    )
-                    # Preserve the user-visible title/name chosen earlier if the
-                    # account API does not report a robot name.
-                    if not robot.get("name"):
-                        data[CONF_NAME] = entry.data.get(CONF_NAME, data[CONF_NAME])
-                    return self.async_update_reload_and_abort(entry, data=data)
+                data = _robot_entry_data(
+                    email=email,
+                    password=password,
+                    robot=robot,
+                    previous_name=entry.data.get(CONF_NAME),
+                )
+                return self.async_update_reload_and_abort(entry, data=data)
 
         suggested_email = entry.data.get(CONF_EMAIL, "")
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=_credentials_schema(email_default=suggested_email),
             errors=errors,
+            description_placeholders={
+                "email": suggested_email,
+                "robot": entry.title or entry.data.get(CONF_NAME) or "",
+            },
         )
