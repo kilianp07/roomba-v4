@@ -20,14 +20,22 @@ async def async_setup_entry(
 ) -> None:
     del hass
     coordinator: RoombaV4Coordinator = entry.runtime_data
-    async_add_entities(
-        [
-            RoombaV4CloudConnectedBinarySensor(coordinator),
-            RoombaV4StaleBinarySensor(coordinator),
-            RoombaV4BinFullBinarySensor(coordinator),
-            RoombaV4BinPresentBinarySensor(coordinator),
-        ]
-    )
+    entities: list[BinarySensorEntity] = [
+        RoombaV4CloudConnectedBinarySensor(coordinator),
+        RoombaV4StaleBinarySensor(coordinator),
+        RoombaV4BinPresentBinarySensor(coordinator),
+    ]
+    # The bin-full detector is optional per robot: only expose the sensor when
+    # the robot advertises it (cap.binFullDetect > 0) or actually reports
+    # bin.full, instead of leaving a permanently unavailable entity behind.
+    state = coordinator.data
+    if (
+        state is None
+        or state.robot.capabilities.bin_full_detect
+        or state.bin.full is not None
+    ):
+        entities.append(RoombaV4BinFullBinarySensor(coordinator))
+    async_add_entities(entities)
 
 
 class RoombaV4CloudConnectedBinarySensor(RoombaV4Entity, BinarySensorEntity):

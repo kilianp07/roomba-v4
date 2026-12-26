@@ -75,8 +75,9 @@ def make_shadow(
     bat_pct: int = 64,
     error: int = 0,
     not_ready: int = 0,
-    bin_full: bool = False,
+    bin_full: bool | None = False,
     bin_present: bool = True,
+    bin_full_detect: int = 2,
     flags: int = 4,
     nmssn: int = 42,
     p2map_id: str = "map-test-1",
@@ -90,8 +91,18 @@ def make_shadow(
         "nMssn": nmssn,
         "p2map_id": p2map_id,
         "p2maps": [{"p2map_id": p2map_id, "pmap_version": 3}],
-        "cap": {"binFullDetect": 2, "ppWetLvl": 3, "scrub": 3, "pose": 2, "p2maps": 3},
-        "bin": {"present": bin_present, "full": bin_full},
+        "cap": {
+            "binFullDetect": bin_full_detect,
+            "ppWetLvl": 3,
+            "scrub": 3,
+            "pose": 2,
+            "p2maps": 3,
+        },
+        "bin": (
+            {"present": bin_present}
+            if bin_full is None
+            else {"present": bin_present, "full": bin_full}
+        ),
         "dock": {"state": 301},
         "cleanMissionStatus": {
             "cycle": cycle,

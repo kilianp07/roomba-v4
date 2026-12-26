@@ -115,6 +115,14 @@ async def test_push_updates_entities(hass, monkeypatch):
     assert hass.states.get(_id("binary_sensor", "bin_full")).state == "on"
 
 
+async def test_bin_full_only_exposed_when_detector_available(hass, monkeypatch):
+    state = make_state(bin_full_detect=0, bin_full=None)
+    await setup_component(hass, monkeypatch, state=state)
+
+    assert hass.states.get(_id("binary_sensor", "bin_full")) is None
+    assert hass.states.get(_id("binary_sensor", "bin_present")).state == "on"
+
+
 async def test_cloud_disconnected_and_stale_availability(hass, monkeypatch):
     entry, client = await setup_component(hass, monkeypatch)
     coordinator = entry.runtime_data
