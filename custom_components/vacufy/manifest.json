@@ -1,8 +1,8 @@
 {
   "domain": "vacufy",
   "name": "Vacufy",
-  "codeowners": ["@kilianp07"],
   "categories": ["appliances_cleaning.cleaning"],
+  "codeowners": ["@kilianp07"],
   "config_flow": true,
   "connectivity": ["cloud"],
   "documentation": "https://github.com/kilianp07/vacufy",
