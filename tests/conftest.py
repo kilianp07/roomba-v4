@@ -5,6 +5,16 @@ from unittest.mock import MagicMock
 
 import pytest
 
+try:  # Only installed on Python 3.13+ (dev extra marker for HA tests).
+    import pytest_socket
+except ImportError:  # pragma: no cover - exercised on CI 3.11/3.12
+    pytest_socket = None
+
+try:
+    from pytest_homeassistant_custom_component import plugins as ha_plugins
+except ImportError:  # pragma: no cover - exercised on CI 3.11/3.12
+    ha_plugins = None
+
 
 SAMPLE_DISCOVERY_JSON = {
     "hostname": "iRobot-AABBCCDD",
@@ -17,6 +27,37 @@ SAMPLE_DISCOVERY_JSON = {
     "proto": "mqtt",
     "cap": {"pose": 1, "ota": 2, "multiPass": 2, "carpetBoost": 1},
 }
+
+
+if ha_plugins is not None:
+
+    @pytest.fixture(autouse=True)
+    def verify_cleanup(request, expected_lingering_tasks, expected_lingering_timers):
+        """Keep HA's strict cleanup checks for HA tests only.
+
+        Legacy library tests intentionally spin up loopback broker threads that
+        outlive a single test function.
+        """
+        if request.node.fspath.basename.startswith("test_ha_"):
+            yield from ha_plugins.verify_cleanup.__wrapped__(
+                expected_lingering_tasks, expected_lingering_timers
+            )
+        else:
+            yield
+
+
+if pytest_socket is not None:
+
+    @pytest.fixture(autouse=True)
+    def _allow_sockets_for_legacy_tests(request):
+        """pytest-homeassistant-custom-component blocks sockets globally.
+
+        The pre-existing library tests run local loopback MQTT/TLS servers, so
+        re-enable sockets for them. HA component tests stay isolated.
+        """
+        module = request.node.fspath.basename
+        if not module.startswith("test_ha_"):
+            pytest_socket.enable_socket()
 
 
 @pytest.fixture

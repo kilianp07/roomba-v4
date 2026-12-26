@@ -1,0 +1,104 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to iRobot",
+        "description": "Sign in with your iRobot account. Nothing is sent to the robot during setup.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "email": "Email address of your iRobot Home account.",
+          "password": "Password of your iRobot Home account."
+        }
+      },
+      "robot": {
+        "title": "Choose a robot",
+        "description": "This account has several robots. Pick the one this entry should control.",
+        "data": {
+          "blid": "Robot"
+        },
+        "data_description": {
+          "blid": "One entry controls exactly one robot."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate iRobot account",
+        "description": "The iRobot cloud rejected the stored credentials. Enter them again.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid iRobot account credentials.",
+      "cannot_connect": "Could not reach the iRobot cloud. Check your connection and try again."
+    },
+    "abort": {
+      "already_configured": "This robot is already configured.",
+      "no_robots_found": "No robots were found on this iRobot account.",
+      "reauth_successful": "Re-authentication succeeded."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery": {
+        "name": "Battery"
+      },
+      "phase": {
+        "name": "Phase",
+        "state": {
+          "run": "Cleaning",
+          "charge": "Charging",
+          "stop": "Stopped",
+          "pause": "Paused",
+          "stuck": "Stuck",
+          "idle": "Idle",
+          "hmPostMsn": "Returning to dock",
+          "hmUsrDock": "Sent to dock",
+          "hmMidMsn": "Returning mid-mission",
+          "hmUsrCancel": "Cancelled by user",
+          "evac": "Evacuating",
+          "new": "New",
+          "cancelled": "Cancelled",
+          "unknown": "Unknown"
+        }
+      },
+      "error": {
+        "name": "Error"
+      },
+      "mission": {
+        "name": "Mission"
+      }
+    },
+    "binary_sensor": {
+      "cloud_connected": {
+        "name": "Cloud connected"
+      },
+      "stale": {
+        "name": "Stale"
+      },
+      "bin_full": {
+        "name": "Bin full"
+      },
+      "bin_present": {
+        "name": "Bin present"
+      }
+    },
+    "select": {
+      "cleaning_mode": {
+        "name": "Cleaning mode",
+        "state": {
+          "vacuum": "Vacuum",
+          "mop": "Mop",
+          "vac_then_mop": "Vacuum then mop"
+        }
+      },
+      "suction_level": {
+        "name": "Suction level"
+      }
+    }
+  }
+}
