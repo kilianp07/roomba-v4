@@ -41,9 +41,7 @@ async def test_start_cleaning_publishes_resume_when_paused(hass, monkeypatch):
     }
 
 
-async def test_start_cleaning_still_publishes_start_when_not_paused(
-    hass, monkeypatch
-):
+async def test_start_cleaning_still_publishes_start_when_not_paused(hass, monkeypatch):
     state = make_state(phase="stop", cycle="none")
     entry, client = await setup_component(hass, monkeypatch, state=state)
     coordinator = entry.runtime_data
@@ -86,12 +84,8 @@ def test_vendored_publish_command_resume_payload_is_base_only():
         "iot_signature": "sig-test",
     }
     client = CloudMQTT(creds)
-    with patch.object(
-        client, "publish", return_value=SimpleNamespace(rc=0)
-    ) as publish:
-        client.publish_command(
-            BLID_A, "resume", qos=1, irbt_topics="synthetic/prefix"
-        )
+    with patch.object(client, "publish", return_value=SimpleNamespace(rc=0)) as publish:
+        client.publish_command(BLID_A, "resume", qos=1, irbt_topics="synthetic/prefix")
 
     assert publish.call_count == 1
     args, kwargs = publish.call_args
