@@ -11,8 +11,9 @@ Auth flow:
 
 import base64
 import json
-import urllib.request
+import urllib.error
 import urllib.parse
+import urllib.request
 
 DISCOVERY_URL = (
     "https://disc-prod.iot.irobotapi.com/v1/discover/endpoints?country_code=US"
@@ -21,7 +22,63 @@ APP_ID = "ANDROID-C7FB240E-DF34-42D7-AE4E-A8C17079A294"
 
 
 class CloudError(Exception):
-    pass
+    """Failure while talking to the iRobot/Gigya cloud APIs.
+
+    ``status`` carries the HTTP status code when one was received, and
+    ``auth_failed`` records whether the failure was an authentication
+    rejection (``True``), clearly not one (``False``), or unknown (``None``).
+    """
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        status: int | None = None,
+        auth_failed: bool | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status = status
+        self.auth_failed = auth_failed
+
+
+def _request_json(
+    url: str, req: urllib.request.Request, *, timeout: float = 15
+) -> dict:
+    """Execute *req* and parse a JSON object, normalising every error."""
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = exc.read().decode("utf-8", errors="replace")
+        except Exception:  # pragma: no cover - defensive body read
+            detail = ""
+        suffix = f" — {detail}" if detail else ""
+        raise CloudError(
+            f"HTTP {exc.code} from {url}{suffix}",
+            status=exc.code,
+            auth_failed=exc.code in (401, 403),
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise CloudError(
+            f"Network error contacting {url}: {exc.reason}", auth_failed=False
+        ) from exc
+    except OSError as exc:
+        raise CloudError(
+            f"Network error contacting {url}: {exc}", auth_failed=False
+        ) from exc
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise CloudError(
+            f"Invalid JSON response from {url}: {exc}", auth_failed=False
+        ) from exc
+    if not isinstance(data, dict):
+        raise CloudError(
+            f"Unexpected JSON response from {url}: expected an object",
+            auth_failed=False,
+        )
+    return data
 
 
 def _post_form(url: str, data: dict) -> dict:
@@ -29,8 +86,7 @@ def _post_form(url: str, data: dict) -> dict:
     encoded = urllib.parse.urlencode(data).encode()
     req = urllib.request.Request(url, data=encoded)
     req.add_header("Content-Type", "application/x-www-form-urlencoded")
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        return json.loads(resp.read())
+    return _request_json(url, req)
 
 
 def _post_json(url: str, body: dict, headers: dict | None = None) -> dict:
@@ -38,15 +94,13 @@ def _post_json(url: str, body: dict, headers: dict | None = None) -> dict:
     encoded = json.dumps(body).encode()
     req = urllib.request.Request(url, data=encoded, headers=headers or {})
     req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        return json.loads(resp.read())
+    return _request_json(url, req)
 
 
 def _get_json(url: str) -> dict:
     """GET and return parsed JSON."""
     req = urllib.request.Request(url)
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        return json.loads(resp.read())
+    return _request_json(url, req)
 
 
 def discover_endpoints() -> dict:
@@ -61,8 +115,16 @@ def discover_endpoints() -> dict:
     """
     try:
         data = _get_json(DISCOVERY_URL)
+    except CloudError as e:
+        raise CloudError(
+            f"Failed to fetch discovery endpoints: {e}",
+            status=e.status,
+            auth_failed=e.auth_failed,
+        ) from e
     except Exception as e:
-        raise CloudError(f"Failed to fetch discovery endpoints: {e}")
+        raise CloudError(
+            f"Failed to fetch discovery endpoints: {e}", auth_failed=False
+        ) from e
 
     gigya = data.get("gigya", {})
     api_key = gigya.get("api_key")
@@ -101,18 +163,26 @@ def discover_endpoints() -> dict:
 
 def login_gigya(email: str, password: str, api_key: str, gigya_base: str) -> dict:
     """Login to Gigya. Returns dict with uid, uid_signature, signature_timestamp."""
-    resp = _post_form(
-        f"{gigya_base}/accounts.login",
-        {
-            "apiKey": api_key,
-            "loginID": email,
-            "password": password,
-            "targetEnv": "mobile",
-        },
-    )
+    try:
+        resp = _post_form(
+            f"{gigya_base}/accounts.login",
+            {
+                "apiKey": api_key,
+                "loginID": email,
+                "password": password,
+                "targetEnv": "mobile",
+            },
+        )
+    except CloudError as exc:
+        raise CloudError(
+            f"Gigya login failed: {exc}",
+            status=exc.status,
+            auth_failed=exc.auth_failed,
+        ) from exc
     if resp.get("errorCode", 0) != 0:
         raise CloudError(
-            f"Gigya login failed: {resp.get('errorMessage', resp.get('errorDetails', 'unknown'))}"
+            f"Gigya login failed: {resp.get('errorMessage', resp.get('errorDetails', 'unknown'))}",
+            auth_failed=True,
         )
 
     uid = resp.get("UID")
@@ -144,9 +214,12 @@ def login_irobot(gigya_data: dict, http_base: str) -> dict:
     }
     try:
         resp = _post_json(f"{http_base}/v2/login", body)
-    except urllib.error.HTTPError as e:
-        err_body = e.read().decode(errors="replace")
-        raise CloudError(f"iRobot login failed: HTTP {e.code} — {err_body}")
+    except CloudError as e:
+        raise CloudError(
+            f"iRobot login failed: {e}",
+            status=e.status,
+            auth_failed=e.auth_failed,
+        ) from e
 
     return resp
 
