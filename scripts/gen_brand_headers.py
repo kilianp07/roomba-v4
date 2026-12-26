@@ -186,14 +186,14 @@ def wordmark_commands() -> dict[str, list[tuple]]:
             ("A", [(r, r, 0, 0, 0), (61.75, 75.5)]),
             ("L", [(61.75, 48.0)]),
         ],
-        # f: tall stem, short hook, hand-shortened crossbar.
+        # f: tall stem, open hook turning down, crossbar at x-height.
         "f": [
             ("M", [(16.0, 104.0)]),
-            ("L", [(16.0, 26.0)]),
-            ("C", [(16.0, 14.0), (23.0, 8.0), (36.0, 8.0)]),
-            ("L", [(45.0, 8.0)]),
-            ("M", [(6.75, 48.0)]),
-            ("L", [(45.0, 48.0)]),
+            ("L", [(16.0, 30.0)]),
+            ("C", [(16.0, 16.0), (24.0, 8.0), (36.0, 8.0)]),
+            ("C", [(40.0, 8.0), (42.0, 10.0), (43.0, 15.0)]),
+            ("M", [(6.0, 48.0)]),
+            ("L", [(43.0, 48.0)]),
         ],
         # y: two branches meet, then the right one sweeps home to dock.
         "y": [

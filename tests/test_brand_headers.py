@@ -304,6 +304,14 @@ def test_wordmark_geometry_spacing_and_raster():
     assert bbox[2] >= 452 and bbox[3] <= 132
 
 
+def test_wordmark_f_hook_turns_down():
+    generator = _load_generator()
+    curves = [command for command in generator.WM_COMMANDS["f"] if command[0] == "C"]
+    assert len(curves) == 2, "f must draw an open curved hook, not a flat top bar"
+    hook_end = curves[-1][1][-1]
+    assert hook_end[1] >= 13.0, "f hook must turn down so it cannot read as a flat F"
+
+
 @pytest.mark.parametrize("height", [24, 32, 48])
 def test_wordmark_legible_at_small_heights(height):
     generator = _load_generator()
