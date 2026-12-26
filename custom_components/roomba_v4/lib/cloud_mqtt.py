@@ -21,8 +21,9 @@ Shadow semantics implemented per the protocol/state-model reports:
 * ``update/accepted`` key-level merges ``state.reported`` into the cache.
 * ``update/delta`` is recorded as pending desired state and never mutates
   ``state.reported``.
-* Documents whose ``version`` is ``<=`` the last applied version for that
-  shadow are discarded.
+* Documents older than the last applied version for that shadow are
+  discarded; a ``get/accepted`` with the same version is still applied so a
+  complete snapshot can replace a partial ``update/accepted``.
 * Runtime availability is true only when at least one runtime key is present;
   a config-only shadow never produces an invented ``idle`` state.
 
@@ -1275,8 +1276,7 @@ class CloudMQTT:
         self._stopping.clear()
         self._connected_event.clear()
 
-        self._client.connect(self.endpoint, port=self.port)
-        self._client._keepalive = self.keepalive
+        self._client.connect(self.endpoint, port=self.port, keepalive=self.keepalive)
         self._client.loop_start()
 
     def wait_connected(self, timeout: float = 5.0) -> bool:
@@ -1368,11 +1368,9 @@ class CloudMQTT:
     def cmd_topic(self, blid: str, irbt_topics: str | None = None) -> str:
         """Return the command topic for *blid*."""
 
+        robot_info = self._robot_info.get(str(blid).upper(), {})
         prefix = (
-            irbt_topics
-            or self._robot_info.get(str(blid).upper(), {}).get("irbtTopics")
-            or self._robot_info.get(str(blid).upper(), {}).get("irbt_topics")
-            or self.irbt_topics
+            irbt_topics or robot_info.get("irbtTopics") or robot_info.get("irbt_topics")
         )
         return cmd_topic(blid, prefix or "")
 
@@ -1449,6 +1447,12 @@ class CloudMQTT:
         topic = self.cmd_topic(normalized, irbt_topics)
         encoded = json.dumps(payload).encode("utf-8")
         result = self.publish(topic, encoded, qos=qos)
+        rc = getattr(result, "rc", None)
+        if isinstance(rc, int) and rc != mqtt.MQTT_ERR_SUCCESS:
+            raise RuntimeError(
+                f"Failed to publish {command!r} command for {normalized}: "
+                f"MQTT publish returned rc={rc}"
+            )
         if record:
             cached_params = dict(params_dict)
             if p2map_id is not None and "pmap_id" not in cached_params:
@@ -1728,12 +1732,16 @@ class CloudMQTT:
         with self._lock:
             docs = self._shadow_docs.setdefault(blid, {})
             existing = docs.get(shadow_key)
-            if (
+            stale = (
                 new_version is not None
                 and existing is not None
                 and existing.version is not None
-                and new_version <= existing.version
-            ):
+                and (
+                    new_version < existing.version
+                    or (new_version == existing.version and kind != "get/accepted")
+                )
+            )
+            if stale:
                 logger.debug(
                     "Discarding stale shadow document for %s [%s] version %s <= %s",
                     blid,
@@ -1926,21 +1934,16 @@ class CloudMQTT:
                 inspect.Parameter.POSITIONAL_OR_KEYWORD,
             )
         ]
-        has_varargs = any(
-            param.kind == inspect.Parameter.VAR_POSITIONAL
-            for param in parameters.values()
-        )
         positional_names = [param.name for param in positional]
-        # Modern callbacks take (state) or (state, from_push=...). A second
-        # positional parameter literally named ``from_push`` marks the modern
-        # form even when it is not keyword-only (bound coordinator methods).
-        # Legacy callbacks take (blid, state).
+        # Modern callbacks take (state), (state, *args) or (state, from_push=...).
+        # A second positional parameter literally named ``from_push`` marks the
+        # modern form even when it is not keyword-only (bound coordinator
+        # methods). Legacy callbacks take (blid, state), so ``*args`` alone
+        # must not be mistaken for a legacy two-argument callback.
         modern_from_push = (
             len(positional_names) >= 2 and positional_names[1] == "from_push"
         )
-        takes_blid = has_varargs or (
-            len(positional_names) >= 2 and not modern_from_push
-        )
+        takes_blid = len(positional_names) >= 2 and not modern_from_push
         if takes_blid:
             if accepts_from_push:
                 callback(state.robot.blid, state, from_push=from_push)

@@ -141,6 +141,19 @@ class TestLoginIrobot:
         resp = login_irobot(gigya_data, "https://api.example.com")
         assert "robots" in resp
 
+    @patch("roomba_v4.cloud.urllib.request.urlopen")
+    def test_login_requests_multiple_authorizer_tokens(self, mock_urlopen):
+        mock_urlopen.return_value = _mock_urlopen({"robots": {}})
+        gigya_data = {"uid": "u", "uid_signature": "s", "signature_timestamp": "t"}
+        login_irobot(gigya_data, "https://api.example.com")
+
+        request = mock_urlopen.call_args.args[0]
+        assert request.full_url == "https://api.example.com/v2/login"
+        payload = json.loads(request.data)
+        assert payload["multiple_authorizer_token_support"] is True
+        assert payload["app_id"]
+        assert payload["gigya"] == {"signature": "s", "timestamp": "t", "uid": "u"}
+
 
 class TestGetRobots:
     def test_robots_dict_format(self):
@@ -269,7 +282,7 @@ class TestFetchRobotCredentials:
         robots, iot_creds = fetch_robot_credentials("user@example.com", "pass")
         assert len(robots) == 1
         assert iot_creds["mqtt_endpoint"] == "mqtt.example.com"
-        assert iot_creds["irbtTopics"] == "v005-irbthbu"
+        assert "irbtTopics" not in iot_creds
         mock_discover.assert_called_once()
         mock_gigya.assert_called_once_with(
             "user@example.com",
@@ -283,6 +296,45 @@ class TestFetchRobotCredentials:
         )
         mock_robots.assert_called_once_with(login_resp, deployments)
         mock_iot.assert_called_once_with(login_resp, "mqtt.example.com")
+
+    @patch("roomba_v4.cloud.discover_endpoints")
+    def test_multi_robot_irbt_topics_stay_per_robot(self, mock_discover):
+        mock_discover.return_value = {
+            "gigya_api_key": "key",
+            "gigya_base": "https://accounts.us1.gigya.com",
+            "http_base": "https://api.example.com",
+            "mqtt_endpoint": "mqtt.example.com",
+            "deployments": {
+                "v005": {
+                    "httpBaseAuth": "https://auth1.example.com",
+                    "irbtTopics": "v005-irbthbu",
+                },
+                "v011": {
+                    "httpBaseAuth": "https://auth2.example.com",
+                    "irbtTopics": "v011-irbthbu",
+                },
+            },
+        }
+        login_resp = {
+            "robots": {
+                "ROBOT_A": {"password": "pw1", "name": "A", "svcDeplId": "v005"},
+                "ROBOT_B": {"password": "pw2", "name": "B", "svcDeplId": "v011"},
+            }
+        }
+        with (
+            patch("roomba_v4.cloud.login_gigya") as mock_gigya,
+            patch("roomba_v4.cloud.login_irobot", return_value=login_resp),
+        ):
+            mock_gigya.return_value = {
+                "uid": "u",
+                "uid_signature": "s",
+                "signature_timestamp": "t",
+            }
+            robots, iot_creds = fetch_robot_credentials("user@example.com", "pass")
+        by_blid = {r["blid"]: r for r in robots}
+        assert by_blid["ROBOT_A"]["irbtTopics"] == "v005-irbthbu"
+        assert by_blid["ROBOT_B"]["irbtTopics"] == "v011-irbthbu"
+        assert "irbtTopics" not in iot_creds
 
 
 class TestGetIotCredentials:

@@ -206,6 +206,7 @@ def login_irobot(gigya_data: dict, http_base: str) -> dict:
     body = {
         "app_id": APP_ID,
         "assume_robot_ownership": "0",
+        "multiple_authorizer_token_support": True,
         "gigya": {
             "signature": gigya_data["uid_signature"],
             "timestamp": gigya_data["signature_timestamp"],
@@ -337,13 +338,6 @@ def fetch_robot_credentials(email: str, password: str) -> tuple[list[dict], dict
     login_resp = login_irobot(gigya_data, endpoints["http_base"])
     robots = get_robots(login_resp, endpoints.get("deployments"))
     iot_creds = get_iot_credentials(login_resp, endpoints.get("mqtt_endpoint"))
-    # The command topic prefix comes from the deployment, not the login
-    # response. Expose it on the shared IoT credentials as a fallback and
-    # keep the per-robot value resolved by get_robots().
-    irbt_topics = next(
-        (robot.get("irbtTopics", "") for robot in robots if robot.get("irbtTopics")),
-        "",
-    )
-    if irbt_topics:
-        iot_creds["irbtTopics"] = irbt_topics
+    # The command topic prefix comes from the deployment and is resolved per
+    # robot by get_robots(); never share one robot's prefix through iot_creds.
     return robots, iot_creds
