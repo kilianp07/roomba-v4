@@ -40,6 +40,8 @@ FRESHNESS_RECHECK_INTERVAL = 30.0
 TOKEN_REFRESH_MARGIN = 300.0
 # Delay before retrying a cloud login after an MQTT connection loss.
 RELOGIN_RETRY_SECONDS = 5.0
+# Upper bound for the exponential re-login backoff.
+RELOGIN_RETRY_MAX_SECONDS = 300.0
 
 # Operating modes accepted in RoutineCommand payloads (validated live: 2).
 OPERATING_MODE_VACUUM = 2
@@ -90,6 +92,18 @@ PHASE_TO_STATE: dict[str, str] = {
 }
 
 PHASE_OPTIONS: list[str] = [*PHASE_TO_STATE.values(), "unknown"]
+
+
+def phase_state(phase: str | None, activity: str | None = None) -> str:
+    """Return the translation-safe phase slug for a state snapshot.
+
+    The robot reports ``phase='stop'`` while paused; when the normalized
+    vacuum activity is ``paused`` expose ``'pause'`` instead of ``'stop'``.
+    """
+    if str(activity or "").strip().lower() == "paused":
+        return PHASE_TO_STATE["pause"]
+    return PHASE_TO_STATE.get(phase or "", "unknown")
+
 
 # code -> name, category, message (vendored catalogue, single source of truth).
 ERROR_CATALOGUE = ERROR_CATALOG

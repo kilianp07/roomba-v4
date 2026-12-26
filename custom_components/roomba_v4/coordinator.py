@@ -30,6 +30,7 @@ from .const import (
     DEFAULT_SUCTION_LEVEL,
     DOMAIN,
     FRESHNESS_RECHECK_INTERVAL,
+    RELOGIN_RETRY_MAX_SECONDS,
     RELOGIN_RETRY_SECONDS,
     SEED_TIMEOUT,
     STALE_AFTER_SECONDS,
@@ -71,6 +72,16 @@ def _map_id(map_entry: dict[str, Any]) -> str | None:
     return None
 
 
+def _first_non_empty_id(*candidates: Any) -> str | None:
+    for value in candidates:
+        if value is None or isinstance(value, bool):
+            continue
+        text = str(value).strip()
+        if text:
+            return text
+    return None
+
+
 def parse_p2maps(payload: Any) -> tuple[str | None, list[dict[str, str]]]:
     """Extract the active map id and tolerant room list from /v1/p2maps."""
     map_entry = _first_map(payload)
@@ -92,7 +103,12 @@ def parse_p2maps(payload: Any) -> tuple[str | None, list[dict[str, str]]]:
         metadata = entry.get("room_metadata")
         if not isinstance(metadata, dict):
             metadata = entry
-        room_id = entry.get("room_id", entry.get("id", metadata.get("room_id")))
+        room_id = _first_non_empty_id(
+            entry.get("room_id"),
+            entry.get("id"),
+            metadata.get("room_id"),
+            metadata.get("id"),
+        )
         if room_id is None:
             continue
         name = (
@@ -108,7 +124,7 @@ def parse_p2maps(payload: Any) -> tuple[str | None, list[dict[str, str]]]:
             # Skip unnamed rooms instead of exposing synthetic placeholders
             # such as "Room 1795167764" in automation-facing attributes.
             continue
-        rooms.append({"id": str(room_id), "name": name, "map_id": map_id or ""})
+        rooms.append({"id": room_id, "name": name, "map_id": map_id or ""})
     return map_id, rooms
 
 
@@ -159,6 +175,7 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
         self._unsub_freshness: Callable[[], None] | None = None
         self._unsub_token_refresh: Callable[[], None] | None = None
         self._unsub_recovery: Callable[[], None] | None = None
+        self._recovery_attempts = 0
         self.rooms: list[dict[str, str]] = []
         self.p2map_id: str | None = None
         self.cleaning_mode = "vacuum"
@@ -230,6 +247,10 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
             self._last_state_at = time.monotonic()
             self._last_state_wall_at = time.time()
             self._first_state.set()
+        if state.mission is not None:
+            cycle = str(state.mission.cycle or "").strip().lower()
+            if cycle in {"", "none", "unknown"}:
+                state.mission.area_cleaned_m2 = None
         self.async_set_updated_data(state)
 
     async def _async_update_data(self) -> NormalizedRobotState:
@@ -401,13 +422,21 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
     def _cancel_recovery(self) -> None:
         unsub = self._unsub_recovery
         self._unsub_recovery = None
+        self._recovery_attempts = 0
         if unsub is not None:
             unsub()
 
     def _schedule_session_recovery(self, *, immediate: bool = False) -> None:
         if self._shutdown or self._unsub_recovery is not None:
             return
-        delay = 0.0 if immediate else RELOGIN_RETRY_SECONDS
+        if immediate:
+            delay = 0.0
+        else:
+            delay = min(
+                RELOGIN_RETRY_SECONDS * (2**self._recovery_attempts),
+                RELOGIN_RETRY_MAX_SECONDS,
+            )
+            self._recovery_attempts += 1
         self._unsub_recovery = async_call_later(
             self.hass, delay, self._handle_recovery_timer
         )
@@ -537,9 +566,12 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
             reported = getattr(doc, "reported", None)
             if not isinstance(reported, dict):
                 continue
-            value = reported.get("nMssn")
-            if isinstance(value, int) and not isinstance(value, bool):
-                return value
+            cms = reported.get("cleanMissionStatus")
+            sources = (cms, reported) if isinstance(cms, dict) else (reported,)
+            for source in sources:
+                value = source.get("nMssn")
+                if isinstance(value, int) and not isinstance(value, bool):
+                    return value
         return None
 
     def _command_p2map_id(self) -> str | None:
@@ -585,7 +617,26 @@ class RoombaV4Coordinator(DataUpdateCoordinator[NormalizedRobotState]):
             ) from exc
         self.last_error = None
 
+    def _is_paused(self) -> bool:
+        data = self.data
+        if data is None:
+            return False
+        activity = str(data.activity or "").strip().lower()
+        if activity:
+            return activity == "paused"
+        mission = data.mission
+        if mission is None:
+            return False
+        phase = str(mission.phase or "").strip().lower()
+        cycle = str(mission.cycle or "").strip().lower()
+        if phase in {"pause", "paused"}:
+            return True
+        return phase == "stop" and cycle in {"clean", "spot", "quick"}
+
     async def async_start_cleaning(self) -> None:
+        if self._is_paused():
+            await self._async_publish("resume", qos=1)
+            return
         params = {
             "operatingMode": self.operating_mode_code,
             "suctionLevel": self.suction_level,

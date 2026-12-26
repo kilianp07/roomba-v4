@@ -88,7 +88,7 @@ def _make_coordinator(
     )
     client = client_cls(credentials, robots=[ROBOT_A])
     client._state = initial_state
-    client.reported = {"nMssn": 42}
+    client.reported = {"cleanMissionStatus": {"nMssn": 42}}
     coordinator.attach_client(client)
     FakeRestClient.instances = []
     FakeRestClient.error = None
@@ -124,6 +124,45 @@ def test_parse_p2maps_filters_placeholder_rooms():
         {"id": "14", "name": "Room 14", "map_id": "map-test-1"},
         {"id": "15", "name": "Kitchen", "map_id": "map-test-1"},
     ]
+
+
+def test_parse_p2maps_falls_back_when_room_id_is_null_or_empty():
+    payload = [
+        {
+            "p2map_id": "map-test-1",
+            "state": "active",
+            "rooms_metadata": [
+                {"room_id": None, "id": "13", "room_metadata": {"name": "Hall"}},
+                {"room_id": "", "id": "14", "room_metadata": {"name": "Kitchen"}},
+                {"room_id": "  ", "room_metadata": {"name": "Blank"}},
+                {"room_id": None, "id": None, "room_metadata": {"name": "No id"}},
+                {"room_id": None, "id": "", "room_metadata": {"name": "Empty id"}},
+                {"room_id": None, "id": 15, "room_metadata": {"name": "Study"}},
+            ],
+        }
+    ]
+
+    map_id, rooms = parse_p2maps(payload)
+
+    assert map_id == "map-test-1"
+    assert rooms == [
+        {"id": "13", "name": "Hall", "map_id": "map-test-1"},
+        {"id": "14", "name": "Kitchen", "map_id": "map-test-1"},
+        {"id": "15", "name": "Study", "map_id": "map-test-1"},
+    ]
+
+
+async def test_mission_number_reads_clean_mission_status_first(hass, monkeypatch):
+    state = make_state()
+    _entry, coordinator, client = _make_coordinator(
+        hass, monkeypatch, initial_state=state
+    )
+    client.reported = {"cleanMissionStatus": {"nMssn": 7}, "nMssn": 99}
+
+    assert coordinator.mission_number == 7
+
+    client.reported = {"nMssn": 88}
+    assert coordinator.mission_number == 88
 
 
 async def test_start_seeds_initial_state_and_rooms(hass, monkeypatch):
@@ -292,6 +331,21 @@ async def test_push_callback_updates_data_and_filters_other_robot(hass, monkeypa
     client.push(other)
     await hass.async_block_till_done()
     assert coordinator.data is pushed
+
+
+async def test_area_cleaned_resets_when_cycle_returns_to_none(hass, monkeypatch):
+    state = make_state(cycle="clean", phase="run")
+    _entry, coordinator, client = _make_coordinator(
+        hass, monkeypatch, initial_state=state
+    )
+    await coordinator.async_start()
+    assert coordinator.data.mission.area_cleaned_m2 == 11.1
+
+    client.push(make_state(cycle="none", phase="charge", bat_pct=80))
+    await hass.async_block_till_done()
+
+    assert coordinator.data.mission.cycle == "none"
+    assert coordinator.data.mission.area_cleaned_m2 is None
 
 
 async def test_rest_fetch_failure_is_tolerated(hass, monkeypatch):
@@ -612,6 +666,35 @@ async def test_renew_session_reschedules_on_transient_failure(hass, monkeypatch)
 
     assert scheduled
     assert scheduled[-1][0] == RELOGIN_RETRY_SECONDS
+
+
+async def test_session_recovery_backs_off_and_resets_on_clean_schedule(
+    hass, monkeypatch
+):
+    scheduled = []
+    monkeypatch.setattr(
+        coordinator_module,
+        "async_call_later",
+        lambda hass_obj, delay, action: scheduled.append(delay) or (lambda: None),
+    )
+    _entry, coordinator, _client = _make_coordinator(
+        hass, monkeypatch, initial_state=make_state()
+    )
+
+    for _ in range(4):
+        coordinator._unsub_recovery = None
+        coordinator._schedule_session_recovery()
+
+    assert scheduled == [
+        RELOGIN_RETRY_SECONDS,
+        RELOGIN_RETRY_SECONDS * 2,
+        RELOGIN_RETRY_SECONDS * 4,
+        RELOGIN_RETRY_SECONDS * 8,
+    ]
+
+    coordinator._cancel_recovery()
+    coordinator._schedule_session_recovery()
+    assert scheduled[-1] == RELOGIN_RETRY_SECONDS
 
 
 async def test_shutdown_disconnects_and_ignores_late_callbacks(hass, monkeypatch):
