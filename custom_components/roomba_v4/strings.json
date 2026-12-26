@@ -36,7 +36,7 @@
         }
       },
       "reconfigure": {
-        "title": "Reconfigure Roomba v4",
+        "title": "Reconfigure iRobot Roomba (v4)",
         "description": "Update the iRobot account or pick a different robot for this entry.",
         "data": {
           "email": "Email",

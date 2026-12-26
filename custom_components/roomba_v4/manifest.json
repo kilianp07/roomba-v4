@@ -1,6 +1,6 @@
 {
   "domain": "roomba_v4",
-  "name": "Roomba v4",
+  "name": "iRobot Roomba (v4)",
   "codeowners": ["@kilianp07"],
   "config_flow": true,
   "documentation": "https://github.com/kilianp07/roomba-v4",

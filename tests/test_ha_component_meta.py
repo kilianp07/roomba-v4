@@ -22,7 +22,7 @@ def _load_json(path: Path) -> dict:
 def test_manifest_matches_spec():
     manifest = json.loads((COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["domain"] == "roomba_v4"
-    assert manifest["name"] == "Roomba v4"
+    assert manifest["name"] == "iRobot Roomba (v4)"
     assert manifest["codeowners"] == ["@kilianp07"]
     assert manifest["config_flow"] is True
     assert manifest["iot_class"] == "cloud_push"
@@ -81,7 +81,7 @@ def test_suction_level_states_are_translated():
 
 def test_reconfigure_step_translations():
     step = _load_json(COMPONENT_DIR / "strings.json")["config"]["step"]["reconfigure"]
-    assert step["title"] == "Reconfigure Roomba v4"
+    assert step["title"] == "Reconfigure iRobot Roomba (v4)"
     assert step["description"] == (
         "Update the iRobot account or pick a different robot for this entry."
     )

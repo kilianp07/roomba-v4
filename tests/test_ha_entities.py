@@ -37,8 +37,18 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     yield
 
 
+_ENTITY_SLUGS = {
+    "phase": "cleaning_phase",
+    "mission": "current_mission",
+    "cloud_connected": "cloud_connection",
+    "stale": "state_outdated",
+    "bin_present": "dust_bin_present",
+    "bin_full": "dust_bin_full",
+}
+
+
 def _id(platform: str, key: str) -> str:
-    return f"{platform}.test_roomba_{key}"
+    return f"{platform}.test_roomba_{_ENTITY_SLUGS.get(key, key)}"
 
 
 async def test_initial_entity_states(hass, monkeypatch):
