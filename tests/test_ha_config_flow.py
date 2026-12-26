@@ -18,6 +18,7 @@ from homeassistant.helpers.selector import (
 )
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.roomba_v4 import config_flow as flow_module
 import custom_components.roomba_v4 as component
 from custom_components.roomba_v4.const import DOMAIN
 from custom_components.roomba_v4.lib import cloud
@@ -115,6 +116,88 @@ async def test_network_error_is_cannot_connect(hass, monkeypatch):
     )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_timeout_error_is_cannot_connect(hass, monkeypatch):
+    def fake_login(email, password):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await _start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_unexpected_error_is_unknown_without_secret_leak(
+    hass, monkeypatch, caplog
+):
+    leaked = f"boom password={ACCOUNT_PASSWORD} token=secret-token"
+
+    def fake_login(email, password):
+        raise RuntimeError(leaked)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await _start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": "unknown"}
+    assert ACCOUNT_PASSWORD not in caplog.text
+    assert "secret-token" not in caplog.text
+
+
+async def test_login_timeout_is_bounded(hass, monkeypatch):
+    import time
+
+    monkeypatch.setattr(flow_module, "LOGIN_TIMEOUT", 0.01)
+
+    def fake_login(email, password):
+        time.sleep(0.2)
+        return [dict(ROBOT_A)], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await _start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        ["not-a-robot"],
+        [None],
+        "unexpected",
+        {"blid": BLID_A},
+    ],
+)
+async def test_malformed_login_result_reports_unknown(hass, monkeypatch, payload):
+    def fake_login(email, password):
+        return payload, dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await _start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": "unknown"}
 
 
 async def test_multiple_robots_require_explicit_selection(hass, monkeypatch):
@@ -337,6 +420,68 @@ async def test_reconfigure_login_errors_are_mapped(hass, monkeypatch, message, e
     assert entry.data["email"] == EMAIL
 
 
+async def test_reconfigure_unexpected_error_is_unknown_without_secret_leak(
+    hass, monkeypatch, caplog
+):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data={
+            **entry_data(ROBOT_A),
+            "email": "old@example.invalid",
+            "password": "old-password",
+        },
+    )
+    entry.add_to_hass(hass)
+
+    def fake_login(email, password):
+        raise RuntimeError(f"boom password={ACCOUNT_PASSWORD}")
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+    assert result["errors"] == {"base": "unknown"}
+    assert entry.data["email"] == "old@example.invalid"
+    assert entry.data["password"] == "old-password"
+    assert ACCOUNT_PASSWORD not in caplog.text
+
+
+async def test_reauth_unexpected_error_is_unknown_without_secret_leak(
+    hass, monkeypatch, caplog
+):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=BLID_A,
+        title="Test Roomba",
+        data=entry_data(ROBOT_A),
+    )
+    entry.add_to_hass(hass)
+
+    def fake_login(email, password):
+        raise RuntimeError(f"boom password={ACCOUNT_PASSWORD}")
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+    assert result["errors"] == {"base": "unknown"}
+    assert entry.data["email"] == EMAIL
+    assert entry.data["password"] == ACCOUNT_PASSWORD
+    assert ACCOUNT_PASSWORD not in caplog.text
+
+
 async def test_reauth_form_exposes_account_and_robot_placeholders(hass):
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -530,10 +675,56 @@ async def test_reconfigure_robot_menu_excludes_other_entries(hass, monkeypatch):
 
     flow = hass.config_entries.flow._progress[result["flow_id"]]
     result = await flow.async_step_robot({"blid": BLID_B})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry_a.unique_id == BLID_A
+
+
+async def test_robot_step_aborts_when_stale_choice_already_configured(
+    hass, monkeypatch
+):
+    MockConfigEntry(
+        domain=DOMAIN, unique_id=BLID_B, data=entry_data(ROBOT_B)
+    ).add_to_hass(hass)
+
+    def fake_login(email, password):
+        return [dict(ROBOT_A), dict(ROBOT_B)], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await _start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "robot"
-    assert result["errors"] == {"blid": "unknown_robot"}
-    assert entry_a.unique_id == BLID_A
+
+    flow = hass.config_entries.flow._progress[result["flow_id"]]
+    result = await flow.async_step_robot({"blid": BLID_B})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_duplicate_robot_labels_include_blid_suffix(hass, monkeypatch):
+    duplicate = {**ROBOT_B, "name": ROBOT_A["name"], "sku": ROBOT_A["sku"]}
+
+    def fake_login(email, password):
+        return [dict(ROBOT_A), duplicate], dict(IOT_CREDS)
+
+    monkeypatch.setattr(cloud, "fetch_robot_credentials", fake_login)
+
+    result = await _start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"email": EMAIL, "password": ACCOUNT_PASSWORD},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "robot"
+    options = _field_selector(result, "blid")
+    labels = list(options.container.values())
+    assert len(set(labels)) == 2
+    assert all(ROBOT_A["name"] in label for label in labels)
 
 
 async def test_reconfigure_aborts_when_target_robot_belongs_to_other_entry(
