@@ -8,12 +8,13 @@
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kilianp07&repository=roomba-v4&category=integration)
 [![CI](https://github.com/kilianp07/roomba-v4/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kilianp07/roomba-v4/actions/workflows/ci.yml)
 
-Python CLI and Home Assistant integration for iRobot Roomba robots on the v4
-cloud protocol (e.g. Roomba Combo Max 705, model X185040). The `vacufy` Home
-Assistant integration is **cloud-only** and requires an iRobot Home account
-(e-mail + password) and internet access, with no local-only mode. The
-repository, Python package and CLI remain `roomba-v4`; local MQTT control is
-CLI-only and works only on robots that still expose port 8883.
+Python CLI and Home Assistant integration for iRobot Roomba robots that use
+the v4 cloud protocol, such as the Roomba Combo Max 705 (model X185040). The
+`vacufy` integration is **cloud-only**: it needs an iRobot Home account
+(e-mail and password) and internet access, and it has no local-only mode. The
+repository, Python package (`roomba_v4`) and CLI (`roomba-v4`) keep their
+names. Local MQTT control lives in the CLI only and works on robots that still
+expose port 8883.
 
 Not affiliated with iRobot Corporation.
 
@@ -21,11 +22,11 @@ Not affiliated with iRobot Corporation.
 
 | What works | What doesn't |
 |---|---|
-| **Home Assistant integration** (`vacufy`, cloud-only, HA 2026.2.0+): one vacuum entity with start/resume, pause, stop, dock and locate; battery, phase, error, mission, cloud/stale and bin sensors; cleaning mode and suction selects. | **No local-only Home Assistant mode.** The integration uses the iRobot cloud (AWS IoT Core MQTT over WSS and the REST API) and requires internet access. |
-| **Multiple robots:** one config entry per robot; repeat the setup flow for each additional robot. | **No map entities yet.** Cleaning one mapped room is available only through the `vacufy.clean_room` service. |
-| **Cloud CLI:** `cloud-mqtt` monitors device shadows; `getpassword` fetches the robot MQTT password through your iRobot Home account. | `bin_full` is only reported on models that expose a bin-full detector. |
-| **Local CLI:** discovery, BLID retrieval, `start` (vacuum / mop), stop, dock, pause and resume over local MQTT when port 8883 is open. | Tested v4 hardware (Roomba Combo Max 705, model X185040) has port 8883 closed; local control does not work on it. |
-| **Diagnostics** redact credentials, the robot BLID and composite identifiers derived from the BLID. | Local MQTT has no state feedback (command-only), and the bridge handles one connection at a time. |
+| **Home Assistant integration** (`vacufy`, cloud-only, HA 2026.2.0+): one vacuum entity with start, pause, stop, return to dock and locate (start also resumes from pause); battery, phase, error and mission sensors; cloud connection, state outdated and dust-bin binary sensors; cleaning mode and suction level selects. | **No local-only mode in Home Assistant.** The integration uses the iRobot cloud (AWS IoT Core MQTT over WSS and the REST API) and needs internet access. |
+| **Several robots on one account:** one config entry per robot. Run the setup flow again for each additional robot. | **No map entities yet.** Cleaning one mapped room is available only through the `vacufy.clean_room` service. |
+| **Cloud CLI:** `cloud-mqtt` monitors device shadows. `getpassword` fetches the robot MQTT password using your iRobot Home account. | The dust bin full sensor exists only on robots that advertise a bin-full detector or report `bin.full`. |
+| **Local CLI:** discovery, BLID retrieval, `start` (vacuum or mop), stop, dock, pause and resume over local MQTT, on robots where port 8883 is open. | Tested v4 hardware (Roomba Combo Max 705, model X185040) has port 8883 closed, so local control does not work on it. |
+| **Diagnostics** redact credentials, the robot BLID and composite identifiers derived from that BLID. | Local MQTT has no state feedback (command-only), and the bridge handles one connection at a time. |
 
 ## Why
 
