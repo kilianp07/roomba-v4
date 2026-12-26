@@ -12,6 +12,11 @@ pytest.importorskip("homeassistant")
 COMPONENT_DIR = (
     Path(__file__).resolve().parent.parent / "custom_components" / "roomba_v4"
 )
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def test_manifest_matches_spec():
@@ -38,14 +43,18 @@ def test_strings_and_english_translations_are_identical():
 
 def test_required_translation_sections_exist():
     strings = json.loads((COMPONENT_DIR / "strings.json").read_text(encoding="utf-8"))
-    assert {"user", "robot", "reauth_confirm"} <= set(strings["config"]["step"])
+    assert {"user", "robot", "reauth_confirm", "reconfigure"} <= set(
+        strings["config"]["step"]
+    )
     assert {"invalid_auth", "cannot_connect", "unknown_robot"} <= set(
         strings["config"]["error"]
     )
     assert {
         "already_configured",
+        "all_robots_configured",
         "no_robots_found",
         "reauth_successful",
+        "reconfigure_successful",
         "robot_not_found",
     } <= set(strings["config"]["abort"])
     entity = strings["entity"]
@@ -68,3 +77,47 @@ def test_suction_level_states_are_translated():
         "3": "Strong",
         "4": "Max",
     }
+
+
+def test_reconfigure_step_translations():
+    step = _load_json(COMPONENT_DIR / "strings.json")["config"]["step"]["reconfigure"]
+    assert step["title"] == "Reconfigure Roomba v4"
+    assert step["description"] == (
+        "Update the iRobot account or pick a different robot for this entry."
+    )
+    assert {"email", "password"} <= set(step["data"])
+    assert {"email", "password"} <= set(step["data_description"])
+
+
+def test_reauth_confirm_has_field_descriptions_and_placeholders():
+    step = _load_json(COMPONENT_DIR / "strings.json")["config"]["step"][
+        "reauth_confirm"
+    ]
+    assert set(step["data"]) == {"email", "password"}
+    assert set(step["data_description"]) == {"email", "password"}
+    assert "{email}" in step["description"]
+    assert "{robot}" in step["description"]
+
+
+def test_robot_step_explains_selection_and_context():
+    step = _load_json(COMPONENT_DIR / "strings.json")["config"]["step"]["robot"]
+    assert "{email}" in step["description"]
+    assert step["data_description"]["blid"] == (
+        "Only the selected robot is controlled by this entry."
+    )
+
+
+def test_reconfigure_and_all_robots_abort_texts():
+    abort = _load_json(COMPONENT_DIR / "strings.json")["config"]["abort"]
+    assert abort["all_robots_configured"] == (
+        "All robots on this iRobot account are already configured."
+    )
+    assert abort["reconfigure_successful"] == "Reconfiguration succeeded."
+    assert "Reconfigure" in abort["robot_not_found"]
+
+
+def test_hacs_metadata():
+    hacs = _load_json(REPO_ROOT / "hacs.json")
+    assert hacs["name"] == "iRobot Roomba (v4)"
+    assert hacs["render_readme"] is True
+    assert hacs["homeassistant"] == "2026.2.0"
