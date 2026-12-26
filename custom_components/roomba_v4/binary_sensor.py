@@ -32,25 +32,29 @@ async def async_setup_entry(
     # the robot reports one, so robots that never report ``bin.full`` do not
     # get a permanently unavailable entity. When the state is not known yet at
     # setup, wait for the first usable state before deciding.
-    data = coordinator.data
-    if data is not None and data.available:
-        if _bin_full_supported(coordinator):
-            async_add_entities([RoombaV4BinFullBinarySensor(coordinator)])
+    decision = _bin_full_decision(coordinator)
+    if decision is True:
+        async_add_entities([RoombaV4BinFullBinarySensor(coordinator)])
+        return
+    if decision is False:
         return
 
     listener_unsub: list[Any] = []
+    added = False
 
     @callback
-    def _decide_once_state_known() -> None:
-        current = coordinator.data
-        if current is None or not current.available:
+    def _decide_once_capability_known() -> None:
+        nonlocal added
+        current_decision = _bin_full_decision(coordinator)
+        if current_decision is None:
             return
-        if _bin_full_supported(coordinator):
+        if current_decision and not added:
+            added = True
             async_add_entities([RoombaV4BinFullBinarySensor(coordinator)])
         if listener_unsub:
             listener_unsub.pop()()
 
-    listener_unsub.append(coordinator.async_add_listener(_decide_once_state_known))
+    listener_unsub.append(coordinator.async_add_listener(_decide_once_capability_known))
     entry.async_on_unload(listener_unsub[0])
 
 
@@ -59,6 +63,42 @@ def _bin_full_supported(coordinator: RoombaV4Coordinator) -> bool:
     if data is None or not data.available:
         return False
     return bool(data.robot.capabilities.bin_full_detect) or data.bin.full is not None
+
+
+def _classic_capability_received(coordinator: RoombaV4Coordinator) -> bool:
+    """Return True once the classic shadow or a cap block has been received."""
+    client = getattr(coordinator, "_client", None)
+    documents = getattr(client, "shadow_documents", None)
+    if not callable(documents):
+        return False
+    try:
+        docs = documents(coordinator.blid)
+    except Exception:  # noqa: BLE001 - defensive against client implementations
+        return False
+    if not isinstance(docs, dict):
+        return False
+    for name, document in docs.items():
+        reported = getattr(document, "reported", None)
+        if not isinstance(reported, dict) or not reported:
+            continue
+        cap = reported.get("cap")
+        if isinstance(cap, dict) and "binFullDetect" in cap:
+            return True
+        if name == "classic":
+            return True
+    return False
+
+
+def _bin_full_decision(coordinator: RoombaV4Coordinator) -> bool | None:
+    """Decide bin_full support: True/False when final, None while undecided."""
+    data = coordinator.data
+    if data is None or not data.available:
+        return None
+    if _bin_full_supported(coordinator):
+        return True
+    if _classic_capability_received(coordinator):
+        return False
+    return None
 
 
 class RoombaV4CloudConnectedBinarySensor(RoombaV4Entity, BinarySensorEntity):
