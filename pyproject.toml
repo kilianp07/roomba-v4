@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "roomba-v4"
-version = "0.1.0"
-description = "Local control of iRobot Roomba v4 protocol robots (Combo Max) without cloud dependencies"
+version = "0.2.0"
+description = "Python client for iRobot Roomba v4 robots: cloud MQTT shadows, SigV4 REST, and optional pure-Python transport"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
