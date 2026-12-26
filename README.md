@@ -1,5 +1,7 @@
 # roomba-v4
 
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kilianp07&repository=roomba-v4&category=integration)
+
 Python CLI and Home Assistant integration for iRobot Roomba robots that use the
 v4 cloud protocol (e.g. Roomba Combo Max 705, model X185040).
 
