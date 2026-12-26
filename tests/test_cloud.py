@@ -186,8 +186,14 @@ class TestGetRobots:
 
     def test_robots_with_deployments_resolves_http_base_auth(self):
         deployments = {
-            "v005": {"httpBaseAuth": "https://auth1.example.com"},
-            "v011": {"httpBaseAuth": "https://auth2.example.com"},
+            "v005": {
+                "httpBaseAuth": "https://auth1.example.com",
+                "irbtTopics": "v005-irbthbu",
+            },
+            "v011": {
+                "httpBaseAuth": "https://auth2.example.com",
+                "irbtTopics": "v011-irbthbu",
+            },
         }
         login_resp = {
             "robots": {
@@ -213,6 +219,8 @@ class TestGetRobots:
         assert by_blid["ROBOT_A"]["http_base_auth"] == "https://auth1.example.com"
         assert by_blid["ROBOT_B"]["svcDeplId"] == "v011"
         assert by_blid["ROBOT_B"]["http_base_auth"] == "https://auth2.example.com"
+        assert by_blid["ROBOT_A"]["irbtTopics"] == "v005-irbthbu"
+        assert by_blid["ROBOT_B"]["irbtTopics"] == "v011-irbthbu"
 
     def test_robots_unknown_svc_depl_id(self):
         deployments = {"v005": {"httpBaseAuth": "https://auth1.example.com"}}
@@ -253,12 +261,15 @@ class TestFetchRobotCredentials:
         }
         login_resp = {"robots": {"AABB": {"password": ":1:0:x"}}}
         mock_irobot.return_value = login_resp
-        mock_robots.return_value = [{"blid": "AABB", "password": ":1:0:x"}]
+        mock_robots.return_value = [
+            {"blid": "AABB", "password": ":1:0:x", "irbtTopics": "v005-irbthbu"}
+        ]
         mock_iot.return_value = {"mqtt_endpoint": "mqtt.example.com"}
 
         robots, iot_creds = fetch_robot_credentials("user@example.com", "pass")
         assert len(robots) == 1
         assert iot_creds["mqtt_endpoint"] == "mqtt.example.com"
+        assert iot_creds["irbtTopics"] == "v005-irbthbu"
         mock_discover.assert_called_once()
         mock_gigya.assert_called_once_with(
             "user@example.com",

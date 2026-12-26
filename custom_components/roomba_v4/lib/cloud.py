@@ -244,8 +244,10 @@ def get_robots(
     def _build(blid: str, info: dict) -> dict:
         svc = info.get("svcDeplId", "")
         http_base_auth = ""
+        irbt_topics = ""
         if deployments and svc and svc in deployments:
             http_base_auth = deployments[svc].get("httpBaseAuth", "")
+            irbt_topics = deployments[svc].get("irbtTopics", "")
         return {
             "blid": blid,
             "password": info.get("password", ""),
@@ -254,6 +256,7 @@ def get_robots(
             "softwareVer": info.get("softwareVer", ""),
             "svcDeplId": svc,
             "http_base_auth": http_base_auth,
+            "irbtTopics": irbt_topics,
         }
 
     if isinstance(robots_data, dict):
@@ -334,4 +337,13 @@ def fetch_robot_credentials(email: str, password: str) -> tuple[list[dict], dict
     login_resp = login_irobot(gigya_data, endpoints["http_base"])
     robots = get_robots(login_resp, endpoints.get("deployments"))
     iot_creds = get_iot_credentials(login_resp, endpoints.get("mqtt_endpoint"))
+    # The command topic prefix comes from the deployment, not the login
+    # response. Expose it on the shared IoT credentials as a fallback and
+    # keep the per-robot value resolved by get_robots().
+    irbt_topics = next(
+        (robot.get("irbtTopics", "") for robot in robots if robot.get("irbtTopics")),
+        "",
+    )
+    if irbt_topics:
+        iot_creds["irbtTopics"] = irbt_topics
     return robots, iot_creds
