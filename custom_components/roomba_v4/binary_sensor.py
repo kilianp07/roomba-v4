@@ -9,6 +9,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.const import EntityCategory
+from homeassistant.core import callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import RoombaV4Coordinator
@@ -20,24 +21,43 @@ async def async_setup_entry(
 ) -> None:
     del hass
     coordinator: RoombaV4Coordinator = entry.runtime_data
-    entities: list[BinarySensorEntity] = [
-        RoombaV4CloudConnectedBinarySensor(coordinator),
-        RoombaV4StaleBinarySensor(coordinator),
-        RoombaV4BinPresentBinarySensor(coordinator),
-    ]
+    async_add_entities(
+        [
+            RoombaV4CloudConnectedBinarySensor(coordinator),
+            RoombaV4StaleBinarySensor(coordinator),
+            RoombaV4BinPresentBinarySensor(coordinator),
+        ]
+    )
     # The bin-full detector is optional per robot. Only create the entity when
-    # the robot reports it, or when its state is still unknown at setup (seed
-    # timeout) so a later push can expose it. This avoids a permanently
-    # unavailable entity on robots that never report ``bin.full``.
-    if _bin_full_supported(coordinator):
-        entities.append(RoombaV4BinFullBinarySensor(coordinator))
-    async_add_entities(entities)
+    # the robot reports one, so robots that never report ``bin.full`` do not
+    # get a permanently unavailable entity. When the state is not known yet at
+    # setup, wait for the first usable state before deciding.
+    data = coordinator.data
+    if data is not None and data.available:
+        if _bin_full_supported(coordinator):
+            async_add_entities([RoombaV4BinFullBinarySensor(coordinator)])
+        return
+
+    listener_unsub: list[Any] = []
+
+    @callback
+    def _decide_once_state_known() -> None:
+        current = coordinator.data
+        if current is None or not current.available:
+            return
+        if _bin_full_supported(coordinator):
+            async_add_entities([RoombaV4BinFullBinarySensor(coordinator)])
+        if listener_unsub:
+            listener_unsub.pop()()
+
+    listener_unsub.append(coordinator.async_add_listener(_decide_once_state_known))
+    entry.async_on_unload(listener_unsub[0])
 
 
 def _bin_full_supported(coordinator: RoombaV4Coordinator) -> bool:
     data = coordinator.data
     if data is None or not data.available:
-        return True
+        return False
     return bool(data.robot.capabilities.bin_full_detect) or data.bin.full is not None
 
 

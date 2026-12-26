@@ -142,9 +142,8 @@ async def test_bin_full_created_provisionally_when_state_unknown(hass, monkeypat
     assert state.available is False
     _, client = await setup_component(hass, monkeypatch, state=state)
 
-    # Unknown capability at setup: provisionally created, then usable once the
-    # robot actually reports a bin-full detector.
-    assert hass.states.get(_id("binary_sensor", "bin_full")) is not None
+    # Unknown capability at setup: nothing decided yet, no dead entity.
+    assert hass.states.get(_id("binary_sensor", "bin_full")) is None
     client.push(make_state(bin_full_detect=2, bin_full=True))
     await hass.async_block_till_done()
     assert hass.states.get(_id("binary_sensor", "bin_full")).state == "on"
