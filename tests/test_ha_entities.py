@@ -1,0 +1,235 @@
+"""Entity tests: vacuum, sensors, binary sensors and selects on synthetic state."""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+pytest.importorskip("pytest_homeassistant_custom_component")
+pytest.importorskip("homeassistant")
+
+from homeassistant.components.vacuum import VacuumEntityFeature
+
+from .ha_support import (
+    BLID_A,
+    BLID_B,
+    ROBOT_A,
+    ROBOT_B,
+    make_state,
+    setup_component,
+)
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+def _id(platform: str, key: str) -> str:
+    return f"{platform}.test_roomba_{key}"
+
+
+async def test_initial_entity_states(hass, monkeypatch):
+    _entry, _client = await setup_component(hass, monkeypatch)
+
+    vacuum = hass.states.get("vacuum.test_roomba")
+    assert vacuum is not None
+    assert vacuum.state == "cleaning"
+    assert vacuum.attributes["battery_level"] == 64
+    assert vacuum.attributes["phase"] == "run"
+    assert vacuum.attributes["cycle"] == "clean"
+    features = vacuum.attributes["supported_features"]
+    for feature in (
+        VacuumEntityFeature.START,
+        VacuumEntityFeature.PAUSE,
+        VacuumEntityFeature.STOP,
+        VacuumEntityFeature.RETURN_HOME,
+        VacuumEntityFeature.BATTERY,
+        VacuumEntityFeature.LOCATE,
+    ):
+        assert features & feature
+
+    battery = hass.states.get(_id("sensor", "battery"))
+    assert battery.state == "64"
+    assert battery.attributes["unit_of_measurement"] == "%"
+    assert battery.attributes["device_class"] == "battery"
+
+    phase = hass.states.get(_id("sensor", "phase"))
+    assert phase.state == "run"
+    assert phase.attributes["device_class"] == "enum"
+
+    error = hass.states.get(_id("sensor", "error"))
+    assert error.state == "NO_ERROR"
+    assert error.attributes["code"] == 0
+
+    mission = hass.states.get(_id("sensor", "mission"))
+    assert mission.state == "42"
+    assert mission.attributes["phase"] == "run"
+    assert mission.attributes["cycle"] == "clean"
+    assert mission.attributes["elapsed_minutes"] == 7
+
+    connected = hass.states.get(_id("binary_sensor", "cloud_connected"))
+    assert connected.state == "on"
+    assert connected.attributes["device_class"] == "connectivity"
+
+    stale = hass.states.get(_id("binary_sensor", "stale"))
+    assert stale.state == "off"
+
+    bin_full = hass.states.get(_id("binary_sensor", "bin_full"))
+    assert bin_full.state == "off"
+    assert bin_full.attributes["device_class"] == "problem"
+
+    bin_present = hass.states.get(_id("binary_sensor", "bin_present"))
+    assert bin_present.state == "on"
+
+    cleaning_mode = hass.states.get(_id("select", "cleaning_mode"))
+    assert cleaning_mode.state == "vacuum"
+    assert cleaning_mode.attributes["options"] == ["vacuum", "mop", "vac_then_mop"]
+
+    suction = hass.states.get(_id("select", "suction_level"))
+    assert suction.state == "1"
+    assert suction.attributes["options"] == ["1", "2", "3", "4"]
+
+
+async def test_push_updates_entities(hass, monkeypatch):
+    entry, client = await setup_component(hass, monkeypatch)
+
+    pushed = make_state(
+        phase="charge",
+        cycle=None,
+        bat_pct=80,
+        error=1,
+        bin_full=True,
+        flags=0,
+        nmssn=43,
+    )
+    client.push(pushed, nmssn=43)
+    await hass.async_block_till_done()
+
+    # Active error takes precedence over phase in the normalised activity.
+    assert hass.states.get("vacuum.test_roomba").state == "error"
+    assert hass.states.get(_id("sensor", "battery")).state == "80"
+    assert hass.states.get(_id("sensor", "phase")).state == "charge"
+    assert hass.states.get(_id("sensor", "error")).state == "ROBOT_STUCK"
+    assert hass.states.get(_id("sensor", "mission")).state == "43"
+    assert hass.states.get(_id("binary_sensor", "bin_full")).state == "on"
+
+
+async def test_cloud_disconnected_and_stale_availability(hass, monkeypatch):
+    entry, client = await setup_component(hass, monkeypatch)
+    coordinator = entry.runtime_data
+
+    client._connected = False
+    coordinator.async_set_updated_data(coordinator.data)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(_id("binary_sensor", "cloud_connected")).state == "off"
+    assert hass.states.get(_id("sensor", "battery")).state == "unavailable"
+    assert hass.states.get("vacuum.test_roomba").state == "unavailable"
+
+    client._connected = True
+    coordinator._last_state_at = time.time() - coordinator.stale_after - 10
+    coordinator.async_set_updated_data(coordinator.data)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(_id("binary_sensor", "cloud_connected")).state == "on"
+    assert hass.states.get(_id("binary_sensor", "stale")).state == "on"
+    assert hass.states.get(_id("sensor", "battery")).state == "64"
+
+
+async def test_selects_only_store_next_command_parameters(hass, monkeypatch):
+    entry, client = await setup_component(hass, monkeypatch)
+    coordinator = entry.runtime_data
+
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": _id("select", "cleaning_mode"), "option": "mop"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": _id("select", "suction_level"), "option": "3"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    assert hass.states.get(_id("select", "cleaning_mode")).state == "mop"
+    assert hass.states.get(_id("select", "suction_level")).state == "3"
+    assert coordinator.cleaning_mode == "mop"
+    assert coordinator.suction_level == 3
+    assert client.calls == []
+
+    await hass.services.async_call(
+        "vacuum",
+        "start",
+        {"entity_id": "vacuum.test_roomba"},
+        blocking=True,
+    )
+    assert client.calls[-1] == {
+        "blid": BLID_A,
+        "command": "start",
+        "params": {"operatingMode": 4, "suctionLevel": 3},
+        "regions": None,
+        "p2map_id": "map-test-1",
+        "qos": 1,
+    }
+
+
+async def test_vacuum_services_map_to_confirmed_commands(hass, monkeypatch):
+    _entry, client = await setup_component(hass, monkeypatch)
+
+    await hass.services.async_call(
+        "vacuum", "start", {"entity_id": "vacuum.test_roomba"}, blocking=True
+    )
+    await hass.services.async_call(
+        "vacuum", "pause", {"entity_id": "vacuum.test_roomba"}, blocking=True
+    )
+    await hass.services.async_call(
+        "vacuum", "stop", {"entity_id": "vacuum.test_roomba"}, blocking=True
+    )
+    await hass.services.async_call(
+        "vacuum", "return_to_base", {"entity_id": "vacuum.test_roomba"}, blocking=True
+    )
+    await hass.services.async_call(
+        "vacuum", "locate", {"entity_id": "vacuum.test_roomba"}, blocking=True
+    )
+
+    assert [call["command"] for call in client.calls] == [
+        "start",
+        "pause",
+        "stop",
+        "dock",
+        "find",
+    ]
+    for call in client.calls:
+        assert call["qos"] == 1
+        assert call["blid"] == BLID_A
+
+
+async def test_unload_disconnects_client(hass, monkeypatch):
+    entry, client = await setup_component(hass, monkeypatch)
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert client.disconnected is True
+    assert client.removed_callback is True
+
+
+async def test_only_configured_robot_is_controlled(hass, monkeypatch):
+    # Even when the account has two robots, setup hands only the configured one
+    # to CloudMQTT; commands can never fan out to the other robot.
+    entry, client = await setup_component(
+        hass,
+        monkeypatch,
+        robot=ROBOT_A,
+        account_robots=[ROBOT_A, ROBOT_B],
+    )
+    coordinator = entry.runtime_data
+    assert coordinator.blid == ROBOT_A["blid"] == BLID_A
+    assert coordinator.robot["blid"] == ROBOT_A["blid"]
+    assert client.robots == [ROBOT_A]
+    assert all(r["blid"] != BLID_B for r in client.robots)

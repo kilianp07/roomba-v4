@@ -12,7 +12,12 @@ requires-python = ">=3.10"
 dependencies = ["paho-mqtt>=2.0", "botocore>=1.30"]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0", "ruff>=0.15", "pre-commit>=3.0"]
+dev = [
+    "pytest>=7.0",
+    "ruff>=0.15",
+    "pre-commit>=3.0",
+    "pytest-homeassistant-custom-component; python_version >= '3.13'",
+]
 
 [project.scripts]
 roomba-v4 = "roomba_v4.__main__:main"
@@ -22,3 +27,6 @@ Repository = "https://github.com/kilianp07/roomba-v4"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
