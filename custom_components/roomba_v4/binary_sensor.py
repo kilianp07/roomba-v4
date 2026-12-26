@@ -64,6 +64,7 @@ def _bin_full_supported(coordinator: RoombaV4Coordinator) -> bool:
 class RoombaV4CloudConnectedBinarySensor(RoombaV4Entity, BinarySensorEntity):
     _attr_translation_key = "cloud_connected"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: RoombaV4Coordinator) -> None:
         super().__init__(coordinator, "cloud_connected")
@@ -96,6 +97,7 @@ class RoombaV4StaleBinarySensor(RoombaV4Entity, BinarySensorEntity):
 class RoombaV4BinFullBinarySensor(RoombaV4Entity, BinarySensorEntity):
     _attr_translation_key = "bin_full"
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_icon = "mdi:delete-alert-outline"
 
     def __init__(self, coordinator: RoombaV4Coordinator) -> None:
         super().__init__(coordinator, "bin_full")
@@ -116,6 +118,7 @@ class RoombaV4BinFullBinarySensor(RoombaV4Entity, BinarySensorEntity):
 class RoombaV4BinPresentBinarySensor(RoombaV4Entity, BinarySensorEntity):
     _attr_translation_key = "bin_present"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:delete-outline"
 
     def __init__(self, coordinator: RoombaV4Coordinator) -> None:
         super().__init__(coordinator, "bin_present")

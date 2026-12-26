@@ -50,16 +50,9 @@ class RoombaV4Vacuum(RoombaV4Entity, StateVacuumEntity):
         data = self.coordinator.data
         if data is None:
             return {}
-        mission = data.mission
         return {
-            "phase": mission.phase if mission else None,
-            "cycle": mission.cycle if mission else None,
-            "error_code": data.error.code,
-            "cloud_connected": self.coordinator.cloud_connected,
-            "last_state_at": self.coordinator.last_state_at,
-            "cleaning_mode": self.coordinator.cleaning_mode,
-            "suction_level": self.coordinator.suction_level,
             "rooms": [room["name"] for room in self.coordinator.rooms],
+            "last_state_at": self.coordinator.last_state_at,
         }
 
     async def async_start(self) -> None:
