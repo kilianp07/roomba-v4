@@ -5,7 +5,7 @@
 Python CLI and Home Assistant integration for iRobot Roomba robots that use the
 v4 cloud protocol (e.g. Roomba Combo Max 705, model X185040).
 
-> **Home Assistant integration: cloud-only.** The `roomba_v4` integration in
+> **Home Assistant integration: cloud-only.** The `vacufy` integration in
 > `custom_components/` talks to the iRobot cloud and requires internet access
 > plus an iRobot Home account (e-mail + password). It has no local-only mode.
 > The CLI's local control described below is separate from the Home Assistant
@@ -140,7 +140,7 @@ on models that report a bin-full detector), and cleaning mode and suction level
 selects. Suction level options `1`–`4` are displayed in the UI as Quiet,
 Standard, Strong and Max; the entity state stays numeric. Commands are start
 (also resumes from pause), pause, stop, return to dock and locate. Cleaning one
-mapped room is available through the `roomba_v4.clean_room` service; map
+mapped room is available through the `vacufy.clean_room` service; map
 entities are not available yet. Downloaded diagnostics redact credentials, the
 robot BLID and composite identifiers derived from the BLID.
 
@@ -150,10 +150,10 @@ robot BLID and composite identifiers derived from the BLID.
 2. Open the menu (**⋮** top right) and choose **Custom repositories**.
 3. Enter `https://github.com/kilianp07/roomba-v4` and select category
    **Integration**, then click **Add**.
-4. Find **iRobot Roomba (v4)** in HACS and click **Install** (or **Download**).
+4. Find **Vacufy** in HACS and click **Install** (or **Download**).
 5. Restart Home Assistant (**Settings → System → Restart**).
 6. Go to **Settings → Devices & services → Add integration**, search for
-   **iRobot Roomba (v4)**, and sign in with your iRobot Home e-mail and password.
+   **Vacufy**, and sign in with your iRobot Home e-mail and password.
 7. If the account has several robots, pick the robot to add. Repeat steps 6–7
    for each additional robot: one config entry controls exactly one robot.
 

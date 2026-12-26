@@ -1,4 +1,4 @@
-# Home Assistant — installing the `roomba_v4` integration
+# Home Assistant — installing the `vacufy` integration
 
 Home Assistant integration for Roomba robots that use the v4 cloud protocol
 (e.g. Roomba Combo Max 705, model X185040).
@@ -24,26 +24,26 @@ integration (see the repository README).
 2. Open the menu (**⋮** top right) and choose **Custom repositories**.
 3. Enter `https://github.com/kilianp07/roomba-v4`, select category
    **Integration**, and click **Add**.
-4. Find **iRobot Roomba (v4)** in HACS and click **Install** (or **Download**).
+4. Find **Vacufy** in HACS and click **Install** (or **Download**).
 5. Restart Home Assistant (**Settings → System → Restart**).
 6. Go to **Settings → Devices & services → Add integration**, search for
-   **iRobot Roomba (v4)**.
+   **Vacufy**.
 7. Enter the e-mail address and password of the iRobot Home account.
 8. If the account holds more than one robot, pick the robot to add from the
    list (one per BLID). To add another robot, repeat steps 6–8.
 
 ### Manual
 
-1. Copy the `custom_components/roomba_v4` folder from this repository into
+1. Copy the `custom_components/vacufy` folder from this repository into
    your Home Assistant `/config/custom_components/` directory:
 
    ```bash
-   cp -r custom_components/roomba_v4 /config/custom_components/
+   cp -r custom_components/vacufy /config/custom_components/
    ```
 
 2. Restart Home Assistant (**Settings → System → Restart**).
 3. Add the integration: **Settings → Devices & Services → Add integration**,
-   search for **iRobot Roomba (v4)**.
+   search for **Vacufy**.
 4. Enter the e-mail address and password of the iRobot Home account.
 5. If the account holds more than one robot, pick the robot to add from the
    list (one per BLID). To add another robot, repeat step 3.
@@ -106,7 +106,7 @@ integration is upgraded.
 
 ### Services
 
-- **`roomba_v4.clean_room`** — target the vacuum entity, field `room`: a room
+- **`vacufy.clean_room`** — target the vacuum entity, field `room`: a room
   name from its `rooms` attribute (case-insensitive) or a region id. Sends a
   region `start` command using the selected cleaning mode and suction level.
   An unknown room raises an error listing the known rooms.
@@ -184,7 +184,7 @@ Find the exact message in the configuration dialog or in
   through the iRobot cloud. See `docs/v4-api.md`.
 - **Basic commands only**: start (also resumes from pause), stop, pause, return
   to dock, locate, and cleaning one mapped room through the
-  `roomba_v4.clean_room` service. Saved routines are not available yet.
+  `vacufy.clean_room` service. Saved routines are not available yet.
 - **No map entities yet**: maps and room names are not exposed as entities.
 - **Model-dependent sensors**: sensors are only created when the robot reports
   the underlying data (e.g. no bin-full sensor on robots without a bin-full
@@ -207,7 +207,7 @@ Find the exact message in the configuration dialog or in
 ## Uninstalling
 
 Remove the integration from **Devices & Services**, delete
-`/config/custom_components/roomba_v4`, then restart Home Assistant.
+`/config/custom_components/vacufy`, then restart Home Assistant.
 
 ## Post-deploy health check
 
@@ -219,7 +219,7 @@ HASS_URL=http://homeassistant.local:8123 HASS_TOKEN=<long-lived token> \
   python tools/ha_smoke.py
 ```
 
-It verifies that every `roomba_v4` entry is loaded, that each registered
+It verifies that every `vacufy` entry is loaded, that each registered
 entity reports a usable state, and that the system log has no error or warning
 from the integration (exit code `1` otherwise).
 
