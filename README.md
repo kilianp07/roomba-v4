@@ -112,6 +112,12 @@ Credentials can also be passed as arguments:
 roomba-v4 start --ip 192.0.2.100 --blid XXXX --password ":1:..."
 ```
 
+## Home Assistant
+
+An integration for Home Assistant is included in `custom_components/roomba_v4` (metadata in `hacs.json` for HACS custom repositories). It uses the iRobot cloud account (e-mail + password) and exposes robot state plus basic commands (start, pause, resume, stop, dock, find). Cleaning by room and map entities are not available yet. Step-by-step setup and known limitations: [docs/ha-install.md](docs/ha-install.md).
+
+Not affiliated with iRobot Corporation.
+
 ## Configuration
 
 | Environment variable | Description |
