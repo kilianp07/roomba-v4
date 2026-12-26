@@ -13,10 +13,13 @@ pytest.importorskip("homeassistant")
 from custom_components.roomba_v4.const import DOMAIN, VERSION
 from custom_components.roomba_v4.diagnostics import async_get_config_entry_diagnostics
 
+from . import ha_support
 from .ha_support import (
     ACCOUNT_PASSWORD,
+    BLID_A,
     EMAIL,
     ROBOT_A,
+    make_state,
     setup_component,
 )
 
@@ -36,6 +39,9 @@ async def test_diagnostics_redacts_secrets(hass, monkeypatch):
         EMAIL,
         ACCOUNT_PASSWORD,
         ROBOT_A["password"],
+        BLID_A,
+        BLID_A.lower(),
+        "map-test-1",
         "token-secret",
         "sig-secret",
         "client-secret",
@@ -50,6 +56,8 @@ async def test_diagnostics_redacts_secrets(hass, monkeypatch):
     assert diagnostics["entry_id"] == entry.entry_id
     assert diagnostics["entry"]["data"]["email"] != EMAIL
     assert diagnostics["entry"]["data"]["password"] != ACCOUNT_PASSWORD
+    assert diagnostics["entry"]["data"]["blid"] == "**REDACTED**"
+    assert diagnostics["coordinator"]["blid"] == "**REDACTED**"
     assert diagnostics["coordinator"]["cloud_connected"] is True
     assert diagnostics["coordinator"]["stale"] is False
     assert diagnostics["coordinator"]["stale_after_seconds"] == 300.0
@@ -57,8 +65,8 @@ async def test_diagnostics_redacts_secrets(hass, monkeypatch):
     assert diagnostics["coordinator"]["last_update"] is not None
     assert diagnostics["coordinator"]["state"]["battery"]["level_pct"] == 64
     assert diagnostics["coordinator"]["rooms"] == [
-        {"id": "13", "name": "Hall", "map_id": "map-test-1"},
-        {"id": "14", "name": "Kitchen", "map_id": "map-test-1"},
+        {"id": "13", "name": "Hall", "map_id": "**REDACTED**"},
+        {"id": "14", "name": "Kitchen", "map_id": "**REDACTED**"},
     ]
 
 
@@ -118,5 +126,49 @@ async def test_diagnostics_handles_coordinator_without_state(hass, monkeypatch):
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
 
     assert diagnostics["coordinator"]["state"] is None
-    assert diagnostics["coordinator"]["blid"] == ROBOT_A["blid"]
+    assert diagnostics["coordinator"]["blid"] == "**REDACTED**"
     assert diagnostics["coordinator"]["rooms"]
+    assert diagnostics["coordinator"]["rooms"][0]["map_id"] == "**REDACTED**"
+
+
+async def test_diagnostics_masks_blid_and_composite_identifiers(hass, monkeypatch):
+    composite = f"{BLID_A}-map1"
+    monkeypatch.setattr(
+        ha_support.FakeRestClient,
+        "payload",
+        [
+            {
+                "p2map_id": composite,
+                "name": "Test map",
+                "state": "active",
+                "visible": True,
+                "rooms_metadata": [
+                    {"room_id": "13", "room_metadata": {"name": "Hall"}},
+                ],
+            }
+        ],
+    )
+    entry, _client = await setup_component(
+        hass,
+        monkeypatch,
+        state=make_state(p2map_id=composite),
+    )
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    dumped = json.dumps(diagnostics)
+    assert BLID_A not in dumped
+    assert BLID_A.lower() not in dumped.lower()
+    assert composite not in dumped
+
+    assert diagnostics["entry"]["data"]["blid"] == "**REDACTED**"
+    assert diagnostics["entry"]["data"]["email"] == "**REDACTED**"
+    assert diagnostics["entry"]["data"]["password"] == "**REDACTED**"
+
+    coordinator = diagnostics["coordinator"]
+    assert coordinator["blid"] == "**REDACTED**"
+    assert coordinator["p2map_id"] == "**REDACTED**"
+    assert coordinator["rooms"] == [
+        {"id": "13", "name": "Hall", "map_id": "**REDACTED**"}
+    ]
+    assert coordinator["state"]["robot"]["blid"] == "**REDACTED**"
+    assert coordinator["state"]["map"]["pmap_id"] == "**REDACTED**"

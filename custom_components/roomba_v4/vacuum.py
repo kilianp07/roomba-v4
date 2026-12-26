@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.components.vacuum import (
     StateVacuumEntity,
     VacuumActivity,
     VacuumEntityFeature,
 )
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv, entity_platform
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_platform
 
 from .coordinator import RoombaV4Coordinator
 from .entity import RoombaV4Entity
@@ -87,18 +88,44 @@ class RoombaV4Vacuum(RoombaV4Entity, StateVacuumEntity):
 
     async def async_clean_room(self, room: str) -> None:
         wanted = room.strip()
-        match = next(
-            (
-                item
-                for item in self.coordinator.rooms
-                if item["id"] == wanted
-                or item["name"].strip().casefold() == wanted.casefold()
-            ),
-            None,
-        )
-        if match is None:
-            names = ", ".join(item["name"] for item in self.coordinator.rooms)
-            raise HomeAssistantError(
-                f"Unknown room {room!r}. Known rooms: {names or 'none'}"
-            )
+        if not wanted:
+            raise HomeAssistantError("Room name or id must not be empty")
+        rooms = [
+            item for item in self.coordinator.rooms if str(item.get("id") or "").strip()
+        ]
+        match = self._find_room(rooms, room, wanted)
         await self.coordinator.async_start_region(match["id"])
+
+    @staticmethod
+    def _find_room(
+        rooms: list[dict[str, str]], raw: str, wanted: str
+    ) -> dict[str, str]:
+        id_matches = [item for item in rooms if item["id"] == wanted]
+        if len(id_matches) == 1:
+            return id_matches[0]
+        if len(id_matches) > 1:
+            ids = ", ".join(item["id"] for item in id_matches)
+            raise HomeAssistantError(
+                f"Ambiguous room id {raw!r}; matching room ids: {ids}"
+            )
+        normalized = _normalize_room_name(wanted)
+        name_matches = [
+            item for item in rooms if _normalize_room_name(item["name"]) == normalized
+        ]
+        if len(name_matches) == 1:
+            return name_matches[0]
+        if len(name_matches) > 1:
+            labels = ", ".join(
+                f"{item['name']} (id {item['id']})" for item in name_matches
+            )
+            raise HomeAssistantError(
+                f"Ambiguous room {raw!r}; matching rooms: {labels}"
+            )
+        names = ", ".join(item["name"] for item in rooms)
+        raise HomeAssistantError(
+            f"Unknown room {raw!r}. Known rooms: {names or 'none'}"
+        )
+
+
+def _normalize_room_name(value: str) -> str:
+    return unicodedata.normalize("NFC", value.strip()).casefold()

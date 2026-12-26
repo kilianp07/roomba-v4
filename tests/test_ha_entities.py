@@ -149,7 +149,7 @@ async def test_initial_entity_states(hass, monkeypatch):
 
 
 async def test_push_updates_entities(hass, monkeypatch):
-    entry, client = await setup_component(hass, monkeypatch)
+    _entry, client = await setup_component(hass, monkeypatch)
 
     pushed = make_state(
         phase="charge",
@@ -520,3 +520,188 @@ async def test_clean_room_service_targets_region_and_rejects_unknown(hass, monke
             {"entity_id": "vacuum.test_roomba", "room": "Garage"},
             blocking=True,
         )
+
+
+async def test_bin_full_created_when_classic_shadow_arrives_after_currentstate(
+    hass, monkeypatch
+):
+    shadow = make_shadow(bin_full_detect=2, bin_full=None)
+    for key in ("cleanMissionStatus", "bin", "dock"):
+        del shadow["state"]["reported"][key]
+    initial = make_state(shadow=shadow)
+    assert initial.available is False
+    _entry, client = await setup_component(hass, monkeypatch, state=initial)
+
+    # Unknown capability at setup: nothing decided yet, no entity.
+    assert hass.states.get(_id("binary_sensor", "bin_full")) is None
+
+    # ro-currentstate arrives first: available runtime state, but no classic
+    # shadow yet (no cap.binFullDetect and no bin.full).
+    current_shadow = make_shadow(bin_full=None)
+    del current_shadow["state"]["reported"]["cap"]
+    current = make_state(shadow=current_shadow)
+    assert current.available is True
+    assert current.robot.capabilities.bin_full_detect is False
+    assert current.bin.full is None
+    client.push(current)
+    await hass.async_block_till_done()
+    assert hass.states.get(_id("binary_sensor", "bin_full")) is None
+
+    # The classic shadow then reports the detector: the pending listener must
+    # still be subscribed and create the entity.
+    client.push(make_state(bin_full_detect=2, bin_full=True))
+    await hass.async_block_till_done()
+    bin_full = hass.states.get(_id("binary_sensor", "bin_full"))
+    assert bin_full is not None
+    assert bin_full.state == "on"
+
+
+async def test_selects_restore_last_option_after_reload(hass, monkeypatch):
+    entry, client = await setup_component(hass, monkeypatch)
+
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": _id("select", "cleaning_mode"), "option": "mop"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": _id("select", "suction_level"), "option": "3"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert client.calls == []
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    coordinator = entry.runtime_data
+    assert hass.states.get(_id("select", "cleaning_mode")).state == "mop"
+    assert hass.states.get(_id("select", "suction_level")).state == "3"
+    assert coordinator.cleaning_mode == "mop"
+    assert coordinator.suction_level == 3
+    # Restoring preferences must not publish any command on setup.
+    assert coordinator._client.calls == []
+
+
+async def test_clean_room_prefers_exact_id_over_room_name(hass, monkeypatch):
+    monkeypatch.setattr(
+        ha_support.FakeRestClient,
+        "payload",
+        [
+            {
+                "p2map_id": "map-test-1",
+                "name": "Test map",
+                "state": "active",
+                "visible": True,
+                "rooms_metadata": [
+                    {"room_id": "14", "room_metadata": {"name": "13"}},
+                    {"room_id": "13", "room_metadata": {"name": "Hall"}},
+                ],
+            }
+        ],
+    )
+    _entry, client = await setup_component(hass, monkeypatch)
+
+    await hass.services.async_call(
+        "roomba_v4",
+        "clean_room",
+        {"entity_id": "vacuum.test_roomba", "room": "13"},
+        blocking=True,
+    )
+    assert client.calls[-1]["regions"][0]["region_id"] == "13"
+
+    await hass.services.async_call(
+        "roomba_v4",
+        "clean_room",
+        {"entity_id": "vacuum.test_roomba", "room": "Hall"},
+        blocking=True,
+    )
+    assert client.calls[-1]["regions"][0]["region_id"] == "13"
+
+
+async def test_clean_room_normalizes_names_and_rejects_ambiguity(hass, monkeypatch):
+    monkeypatch.setattr(
+        ha_support.FakeRestClient,
+        "payload",
+        [
+            {
+                "p2map_id": "map-test-1",
+                "name": "Test map",
+                "state": "active",
+                "visible": True,
+                "rooms_metadata": [
+                    {"room_id": "21", "room_metadata": {"name": "Cafe\u0301"}},
+                    {"room_id": "22", "room_metadata": {"name": "Caf\u00e9"}},
+                    {"room_id": "23", "room_metadata": {"name": "E\u0301tage"}},
+                ],
+            }
+        ],
+    )
+    _entry, client = await setup_component(hass, monkeypatch)
+
+    # NFC query matches an NFD name (and case-insensitively).
+    await hass.services.async_call(
+        "roomba_v4",
+        "clean_room",
+        {"entity_id": "vacuum.test_roomba", "room": "  \u00c9TAGE "},
+        blocking=True,
+    )
+    assert client.calls[-1]["regions"][0]["region_id"] == "23"
+
+    # Two rooms share the same normalized name: refuse instead of guessing.
+    with pytest.raises(HomeAssistantError, match="Ambiguous room"):
+        await hass.services.async_call(
+            "roomba_v4",
+            "clean_room",
+            {"entity_id": "vacuum.test_roomba", "room": "caf\u00e9"},
+            blocking=True,
+        )
+
+
+async def test_clean_room_rejects_empty_room_and_empty_ids(hass, monkeypatch):
+    monkeypatch.setattr(
+        ha_support.FakeRestClient,
+        "payload",
+        [
+            {
+                "p2map_id": "map-test-1",
+                "name": "Test map",
+                "state": "active",
+                "visible": True,
+                "rooms_metadata": [
+                    {"room_id": "", "room_metadata": {"name": "EmptyId"}},
+                    {"room_id": "13", "room_metadata": {"name": "Hall"}},
+                ],
+            }
+        ],
+    )
+    _entry, client = await setup_component(hass, monkeypatch)
+
+    for empty in ("", "   "):
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call(
+                "roomba_v4",
+                "clean_room",
+                {"entity_id": "vacuum.test_roomba", "room": empty},
+                blocking=True,
+            )
+
+    # Rooms with an empty region id are never selectable by name.
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "roomba_v4",
+            "clean_room",
+            {"entity_id": "vacuum.test_roomba", "room": "EmptyId"},
+            blocking=True,
+        )
+
+    await hass.services.async_call(
+        "roomba_v4",
+        "clean_room",
+        {"entity_id": "vacuum.test_roomba", "room": "Hall"},
+        blocking=True,
+    )
+    assert client.calls[-1]["regions"][0]["region_id"] == "13"

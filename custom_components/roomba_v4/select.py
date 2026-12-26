@@ -7,6 +7,7 @@ from typing import Any
 from homeassistant.components.select import SelectEntity
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import CLEANING_MODE_OPTIONS, SUCTION_LEVEL_OPTIONS
 from .coordinator import RoombaV4Coordinator
@@ -35,7 +36,7 @@ async def async_setup_entry(
     )
 
 
-class RoombaV4CleaningModeSelect(RoombaV4Entity, SelectEntity):
+class RoombaV4CleaningModeSelect(RoombaV4Entity, SelectEntity, RestoreEntity):
     _attr_translation_key = "cleaning_mode"
     _attr_options = CLEANING_MODE_OPTIONS
     _attr_assumed_state = True
@@ -43,6 +44,13 @@ class RoombaV4CleaningModeSelect(RoombaV4Entity, SelectEntity):
 
     def __init__(self, coordinator: RoombaV4Coordinator) -> None:
         super().__init__(coordinator, "cleaning_mode")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last_state = await self.async_get_last_state()
+        if last_state is not None and last_state.state in CLEANING_MODE_OPTIONS:
+            self.coordinator.cleaning_mode = last_state.state
+            self.async_write_ha_state()
 
     @property
     def current_option(self) -> str | None:
@@ -58,7 +66,7 @@ class RoombaV4CleaningModeSelect(RoombaV4Entity, SelectEntity):
         self.async_write_ha_state()
 
 
-class RoombaV4SuctionLevelSelect(RoombaV4Entity, SelectEntity):
+class RoombaV4SuctionLevelSelect(RoombaV4Entity, SelectEntity, RestoreEntity):
     _attr_translation_key = "suction_level"
     _attr_options = SUCTION_LEVEL_OPTIONS
     _attr_assumed_state = True
@@ -66,6 +74,13 @@ class RoombaV4SuctionLevelSelect(RoombaV4Entity, SelectEntity):
 
     def __init__(self, coordinator: RoombaV4Coordinator) -> None:
         super().__init__(coordinator, "suction_level")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last_state = await self.async_get_last_state()
+        if last_state is not None and last_state.state in SUCTION_LEVEL_OPTIONS:
+            self.coordinator.suction_level = int(last_state.state)
+            self.async_write_ha_state()
 
     @property
     def current_option(self) -> str | None:
