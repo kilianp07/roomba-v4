@@ -12,9 +12,9 @@ Python CLI and Home Assistant integration for iRobot Roomba robots that use
 the v4 cloud protocol, such as the Roomba Combo Max 705 (model X185040). The
 `vacufy` integration is **cloud-only**: it needs an iRobot Home account
 (e-mail and password) and internet access, and it has no local-only mode. The
-repository, Python package (`roomba_v4`) and CLI (`roomba-v4`) keep their
-names. Local MQTT control lives in the CLI only and works on robots that still
-expose port 8883.
+Python package (`roomba_v4`) and CLI (`roomba-v4`) keep their names. Local
+MQTT control lives in the CLI only and works on robots that still expose port
+8883.
 
 Not affiliated with iRobot Corporation.
 
@@ -159,18 +159,29 @@ mapped room is available through the `vacufy.clean_room` service; map
 entities are not available yet. Downloaded diagnostics redact credentials, the
 robot BLID and composite identifiers derived from the BLID.
 
-### HACS installation (custom repository)
+### Installation (Home Assistant Marketplace)
 
-1. In Home Assistant, open **HACS → Integrations**.
-2. Open the menu (**⋮** top right) and choose **Custom repositories**.
-3. Enter `https://github.com/kilianp07/vacufy` and select category
-   **Integration**, then click **Add**.
-4. Find **Vacufy** in HACS and click **Install** (or **Download**).
-5. Restart Home Assistant (**Settings → System → Restart**).
-6. Go to **Settings → Devices & services → Add integration**, search for
+On Home Assistant 2026.11 and newer, HACS is built into Home Assistant as the
+**Marketplace**; install Vacufy from there:
+
+1. Open **Settings → Marketplace** and connect GitHub when asked (required for
+   custom repositories).
+2. Choose **Add from link**, enter `https://github.com/kilianp07/vacufy`;
+   Marketplace detects the **Integration** category. Add the repository.
+3. Open **Vacufy** in Marketplace and click **Install**.
+4. Go to **Settings → Devices & services → Add integration**, search for
    **Vacufy**, and sign in with your iRobot Home e-mail and password.
-7. If the account has several robots, pick the robot to add. Repeat steps 6–7
+5. If the account has several robots, pick the robot to add. Repeat steps 4–5
    for each additional robot: one config entry controls exactly one robot.
+
+On Home Assistant 2026.10 and older, install it as a HACS custom repository:
+
+1. Open **HACS → Integrations → ⋮ → Custom repositories**, enter
+   `https://github.com/kilianp07/vacufy`, select category **Integration**, and
+   click **Add**.
+2. Find **Vacufy**, click **Install** (or **Download**), then restart Home
+   Assistant (**Settings → System → Restart**).
+3. Add the integration as in steps 4–5 above.
 
 Manual installation, the full entity list, and troubleshooting:
 [docs/ha-install.md](docs/ha-install.md).

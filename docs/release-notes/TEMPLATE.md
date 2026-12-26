@@ -32,8 +32,14 @@ Delete this comment and the checklist at the bottom before publishing.
 - <Known limitations and model-dependent behaviour>.
 - Full entity list and troubleshooting: [docs/ha-install.md](../ha-install.md).
 
-## Install (HACS custom repository)
+## Install
 
+On Home Assistant 2026.11+ (**Marketplace**, HACS built in): **Settings →
+Marketplace → Add from link**, add `https://github.com/kilianp07/vacufy`,
+install **Vacufy**, then **Settings → Devices & services → Add integration →
+Vacufy** and sign in with your iRobot Home account.
+
+On Home Assistant 2026.10 and older (HACS):
 [Open your Home Assistant instance and add this repository in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=kilianp07&repository=vacufy&category=integration)
 
 1. HACS → Integrations → menu (**⋮**) → **Custom repositories**; add

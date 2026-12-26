@@ -19,7 +19,8 @@ the 0.3.0 library and CLI.
 
 ### Added
 
-- Home Assistant custom integration (HACS custom repository, HA 2026.2.0+):
+- Home Assistant custom integration (HA 2026.2.0+; install from the built-in
+  Marketplace on 2026.11+, legacy HACS custom repository on 2026.10 and older):
   cloud MQTT push and REST API, vacuum entity (start/resume, pause, stop, return
   to dock, locate), battery/phase/error/mission sensors, cloud/stale/bin binary
   sensors, cleaning mode and suction level selects, `vacufy.clean_room` service,

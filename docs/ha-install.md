@@ -18,7 +18,25 @@ integration (see the repository README).
 
 ## Installation
 
-### HACS (custom repository)
+### Marketplace (Home Assistant 2026.11+)
+
+HACS is built into Home Assistant as the **Marketplace** starting with Home
+Assistant 2026.11; no separate HACS integration is installed.
+
+1. Open **Settings → Marketplace** and connect GitHub when asked (required for
+   custom repositories).
+2. Choose **Add from link**, enter `https://github.com/kilianp07/vacufy`, and
+   add it as an **Integration** (Marketplace detects the category).
+3. Open **Vacufy** in Marketplace and click **Install**. The integration loads
+   right away; if it does not appear under **Devices & services**, restart
+   Home Assistant.
+4. Go to **Settings → Devices & services → Add integration**, search for
+   **Vacufy**.
+5. Enter the e-mail address and password of the iRobot Home account.
+6. If the account holds more than one robot, pick the robot to add from the
+   list (one per BLID). To add another robot, repeat steps 4–6.
+
+### HACS (Home Assistant 2026.10 and older)
 
 1. In Home Assistant, open **HACS → Integrations**.
 2. Open the menu (**⋮** top right) and choose **Custom repositories**.
