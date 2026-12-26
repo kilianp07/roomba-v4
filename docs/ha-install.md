@@ -187,6 +187,20 @@ Find the exact message in the configuration dialog or in
 Remove the integration from **Devices & Services**, delete
 `/config/custom_components/roomba_v4`, then restart Home Assistant.
 
+## Post-deploy health check
+
+`tools/ha_smoke.py` in the repository runs a read-only check from a machine
+that can reach Home Assistant:
+
+```bash
+HASS_URL=http://homeassistant.local:8123 HASS_TOKEN=<long-lived token> \
+  python tools/ha_smoke.py
+```
+
+It verifies that every `roomba_v4` entry is loaded, that each registered
+entity reports a usable state, and that the system log has no error or warning
+from the integration (exit code `1` otherwise).
+
 ---
 
 This project is not affiliated with iRobot Corporation. “Roomba” and “iRobot”
