@@ -1,0 +1,143 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to iRobot",
+        "description": "Sign in with your iRobot account. Nothing is sent to the robot during setup.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "email": "Email address of your iRobot Home account.",
+          "password": "Password of your iRobot Home account."
+        }
+      },
+      "robot": {
+        "title": "Choose a robot",
+        "description": "The account {email} has several robots. Pick the one this entry should control.",
+        "data": {
+          "blid": "Robot"
+        },
+        "data_description": {
+          "blid": "Only the selected robot is controlled by this entry."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate iRobot account",
+        "description": "Re-enter your iRobot Home email and password to refresh this entry. Account: {email}. Robot: {robot}.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "email": "Email address of your iRobot Home account.",
+          "password": "Password of your iRobot Home account."
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Vacufy",
+        "description": "Update the iRobot account or pick a different robot for this entry.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "email": "Email address of your iRobot Home account.",
+          "password": "Password of your iRobot Home account."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid iRobot account credentials.",
+      "cannot_connect": "Could not reach the iRobot cloud. Check your connection and try again.",
+      "unknown": "Unexpected error while talking to the iRobot cloud. Check the logs and try again.",
+      "unknown_robot": "That robot is no longer listed on this iRobot account. Reload the page and choose again."
+    },
+    "abort": {
+      "already_configured": "This robot is already configured.",
+      "all_robots_configured": "All robots on this iRobot account are already configured.",
+      "no_robots_found": "No robots were found on this iRobot account.",
+      "reauth_successful": "Re-authentication succeeded.",
+      "reconfigure_successful": "Reconfiguration succeeded.",
+      "robot_not_found": "This robot is no longer on the iRobot account linked to this entry. Use Reconfigure to choose another robot from the account."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery": {
+        "name": "Battery"
+      },
+      "phase": {
+        "name": "Cleaning phase",
+        "state": {
+          "run": "Cleaning",
+          "charge": "Charging",
+          "stop": "Stopped",
+          "pause": "Paused",
+          "stuck": "Stuck",
+          "idle": "Idle",
+          "hm_post_msn": "Returning to dock",
+          "hm_usr_dock": "Sent to dock",
+          "hm_mid_msn": "Returning mid-mission",
+          "hm_usr_cancel": "Cancelled by user",
+          "evac": "Evacuating",
+          "new": "New",
+          "cancelled": "Cancelled",
+          "unknown": "Unknown"
+        }
+      },
+      "error": {
+        "name": "Error"
+      },
+      "mission": {
+        "name": "Current mission"
+      }
+    },
+    "binary_sensor": {
+      "cloud_connected": {
+        "name": "Cloud connection"
+      },
+      "stale": {
+        "name": "State outdated"
+      },
+      "bin_full": {
+        "name": "Dust bin full"
+      },
+      "bin_present": {
+        "name": "Dust bin present"
+      }
+    },
+    "select": {
+      "cleaning_mode": {
+        "name": "Cleaning mode",
+        "state": {
+          "vacuum": "Vacuum",
+          "mop": "Mop",
+          "vac_then_mop": "Vacuum then mop"
+        }
+      },
+      "suction_level": {
+        "name": "Suction level",
+        "state": {
+          "1": "Quiet",
+          "2": "Standard",
+          "3": "Strong",
+          "4": "Max"
+        }
+      }
+    }
+  },
+  "services": {
+    "clean_room": {
+      "name": "Clean room",
+      "description": "Start a cleaning cycle in one mapped room using the selected cleaning mode and suction level.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room name as exposed by the vacuum's rooms attribute, or its region id."
+        }
+      }
+    }
+  }
+}

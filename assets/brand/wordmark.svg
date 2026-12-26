@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 456 132" role="img" aria-label="Vacufy">
+  <title>Vacufy</title>
+  <desc>Drawn monoline wordmark derived from a cleaning trajectory: the V is two passes joined by a U-turn at the floor; the u repeats the turn, the c is an open pass and the y returns to dock. Stroked paths only, no font.</desc>
+  <g fill="none" stroke="#0B2420" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6.75 9 C17 39.5 28 69 39.5 93.5 A10.5 10.5 0 0 0 60.5 93.5 C71.5 69 82.5 36.5 95 7.5"/>
+    <path d="M130.25 48 A27.5 27.5 0 1 1 130.25 103 A27.5 27.5 0 1 1 130.25 48 M156.75 48 L156.75 104"/>
+    <path d="M223.872 50.5765 A27.5 27.5 0 1 0 223.872 100.423"/>
+    <path d="M254.75 48 L254.75 75.5 A27.5 27.5 0 0 0 309.75 75.5 L309.75 48"/>
+    <path d="M344 104 L344 30 C344 16 352 8 364 8 C368 8 370 10 371 15 M334 48 L371 48"/>
+    <path d="M400.75 48 C405 64 413 80 424 96 M449 48 C445 66 437.5 83 427 98 C420 111 413 120 406 120"/>
+  </g>
+</svg>

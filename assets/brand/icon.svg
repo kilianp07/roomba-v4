@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Vacufy">
+  <title>Vacufy</title>
+  <rect width="256" height="256" rx="40" fill="#F4F0E6"/>
+  <path d="M84 62C116 62 148 59 180 59A36 36 0 0 1 180 131C148 131 112 128 74 128A33 33 0 0 0 74 194C112 194 142 187 168 185" fill="none" stroke="#0B2420" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="168" cy="185" r="26" fill="#FF6B4A"/>
+</svg>

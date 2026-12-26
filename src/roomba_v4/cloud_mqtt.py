@@ -21,8 +21,9 @@ Shadow semantics implemented per the protocol/state-model reports:
 * ``update/accepted`` key-level merges ``state.reported`` into the cache.
 * ``update/delta`` is recorded as pending desired state and never mutates
   ``state.reported``.
-* Documents whose ``version`` is ``<=`` the last applied version for that
-  shadow are discarded.
+* Documents older than the last applied version for that shadow are
+  discarded; a ``get/accepted`` with the same version is still applied so a
+  complete snapshot can replace a partial ``update/accepted``.
 * Runtime availability is true only when at least one runtime key is present;
   a config-only shadow never produces an invented ``idle`` state.
 
@@ -1121,6 +1122,7 @@ class CloudMQTT:
         self._callbacks: list[Callable[..., Any]] = []
         if on_state is not None:
             self._callbacks.append(on_state)
+        self._connection_callbacks: list[Callable[[bool], Any]] = []
 
         self._lock = threading.RLock()
         self._connected = False
@@ -1197,7 +1199,14 @@ class CloudMQTT:
 
     @property
     def state(self) -> NormalizedRobotState | None:
-        return self._last_state
+        with self._lock:
+            return self._last_state
+
+    @property
+    def connected(self) -> bool:
+        """Whether the MQTT network connection is currently up."""
+        with self._lock:
+            return self._connected
 
     @property
     def subscribed_topics(self) -> list[str]:
@@ -1267,8 +1276,7 @@ class CloudMQTT:
         self._stopping.clear()
         self._connected_event.clear()
 
-        self._client.connect(self.endpoint, port=self.port)
-        self._client._keepalive = self.keepalive
+        self._client.connect(self.endpoint, port=self.port, keepalive=self.keepalive)
         self._client.loop_start()
 
     def wait_connected(self, timeout: float = 5.0) -> bool:
@@ -1279,12 +1287,13 @@ class CloudMQTT:
     def disconnect(self) -> None:
         """Gracefully disconnect and stop the network loop."""
 
-        self._stopping.set()
-        self._connected = False
-        self._connected_event.clear()
-        if self._closed:
-            return
-        self._closed = True
+        with self._lock:
+            self._stopping.set()
+            self._connected = False
+            self._connected_event.clear()
+            if self._closed:
+                return
+            self._closed = True
         try:
             self._client.disconnect()
         finally:
@@ -1359,11 +1368,9 @@ class CloudMQTT:
     def cmd_topic(self, blid: str, irbt_topics: str | None = None) -> str:
         """Return the command topic for *blid*."""
 
+        robot_info = self._robot_info.get(str(blid).upper(), {})
         prefix = (
-            irbt_topics
-            or self._robot_info.get(str(blid).upper(), {}).get("irbtTopics")
-            or self._robot_info.get(str(blid).upper(), {}).get("irbt_topics")
-            or self.irbt_topics
+            irbt_topics or robot_info.get("irbtTopics") or robot_info.get("irbt_topics")
         )
         return cmd_topic(blid, prefix or "")
 
@@ -1440,6 +1447,12 @@ class CloudMQTT:
         topic = self.cmd_topic(normalized, irbt_topics)
         encoded = json.dumps(payload).encode("utf-8")
         result = self.publish(topic, encoded, qos=qos)
+        rc = getattr(result, "rc", None)
+        if isinstance(rc, int) and rc != mqtt.MQTT_ERR_SUCCESS:
+            raise RuntimeError(
+                f"Failed to publish {command!r} command for {normalized}: "
+                f"MQTT publish returned rc={rc}"
+            )
         if record:
             cached_params = dict(params_dict)
             if p2map_id is not None and "pmap_id" not in cached_params:
@@ -1471,7 +1484,8 @@ class CloudMQTT:
             self._recompute(normalized)
         elif command is not None:
             # Allow local wetness/map hints even before a shadow arrives.
-            robot_info = self._robot_info.get(normalized)
+            with self._lock:
+                robot_info = self._robot_info.get(normalized)
             state = parse_shadow(
                 {"state": {"reported": {}}},
                 normalized,
@@ -1487,7 +1501,8 @@ class CloudMQTT:
     record_command = set_last_command
 
     def last_command_for(self, blid: str) -> dict[str, Any] | None:
-        return self._last_commands.get(str(blid).upper())
+        with self._lock:
+            return self._last_commands.get(str(blid).upper())
 
     # -- state access ------------------------------------------------------
 
@@ -1495,10 +1510,12 @@ class CloudMQTT:
 
     @property
     def last_state(self) -> NormalizedRobotState | None:
-        return self._last_state
+        with self._lock:
+            return self._last_state
 
     def state_for(self, blid: str) -> NormalizedRobotState | None:
-        return self._states.get(str(blid).upper())
+        with self._lock:
+            return self._states.get(str(blid).upper())
 
     get_state = state_for
 
@@ -1506,14 +1523,17 @@ class CloudMQTT:
         self, blid: str, shadow_name: str | None = None
     ) -> ShadowDocument | None:
         key = "" if shadow_name is None else shadow_name
-        return self._shadow_docs.get(str(blid).upper(), {}).get(key)
+        with self._lock:
+            return self._shadow_docs.get(str(blid).upper(), {}).get(key)
 
     def shadow_documents(self, blid: str) -> dict[str, ShadowDocument]:
-        docs = self._shadow_docs.get(str(blid).upper(), {})
+        with self._lock:
+            docs = dict(self._shadow_docs.get(str(blid).upper(), {}))
         return {("classic" if not key else key): val for key, val in docs.items()}
 
     def pending_deltas(self, blid: str) -> dict[str, dict[str, Any]]:
-        return dict(self._pending_deltas.get(str(blid).upper(), {}))
+        with self._lock:
+            return dict(self._pending_deltas.get(str(blid).upper(), {}))
 
     def add_state_callback(self, callback: Callable[..., Any]) -> None:
         with self._lock:
@@ -1526,6 +1546,17 @@ class CloudMQTT:
         with self._lock:
             if callback in self._callbacks:
                 self._callbacks.remove(callback)
+
+    def add_connection_callback(self, callback: Callable[[bool], Any]) -> None:
+        """Register a listener called with the MQTT connection state."""
+        with self._lock:
+            if callback not in self._connection_callbacks:
+                self._connection_callbacks.append(callback)
+
+    def remove_connection_callback(self, callback: Callable[[bool], Any]) -> None:
+        with self._lock:
+            if callback in self._connection_callbacks:
+                self._connection_callbacks.remove(callback)
 
     # -- paho callbacks ----------------------------------------------------
 
@@ -1552,10 +1583,13 @@ class CloudMQTT:
         del userdata, flags, properties
         if self._reason_failure(reason_code):
             logger.warning("Cloud MQTT connection failed: %s", reason_code)
-            print(f"[cloud-mqtt] connect failed: {reason_code}")
+            with self._lock:
+                self._connected = False
+            self._connected_event.clear()
+            self._notify_connection(False)
             return
 
-        print(f"[cloud-mqtt] connected: {reason_code}")
+        logger.info("Cloud MQTT connected: %s", reason_code)
         with self._lock:
             self._connected = True
             self._subscribed_topics.clear()
@@ -1582,6 +1616,7 @@ class CloudMQTT:
                         self._request_robot_shadows(match.group("blid").upper())
                         break
         self._connected_event.set()
+        self._notify_connection(True)
 
     def _on_disconnect(
         self,
@@ -1592,14 +1627,18 @@ class CloudMQTT:
         properties: Any,
     ) -> None:
         del client, userdata, flags, properties
-        was_connected = self._connected
-        self._connected = False
-        self._connected_event.clear()
+        with self._lock:
+            was_connected = self._connected
+            self._connected = False
+            self._connected_event.clear()
         if not self._stopping.is_set():
             if was_connected:
-                print(f"[cloud-mqtt] disconnected: {reason_code} (reconnecting)")
+                logger.warning(
+                    "Cloud MQTT disconnected: %s (reconnecting)", reason_code
+                )
             else:
                 logger.debug("Cloud MQTT disconnect: %s", reason_code)
+        self._notify_connection(False)
 
     def _on_message(self, client: Any, userdata: Any, msg: Any) -> None:
         del client, userdata
@@ -1607,8 +1646,20 @@ class CloudMQTT:
 
     def _on_log(self, client: Any, userdata: Any, level: Any, buf: Any) -> None:
         del client, userdata, level
+        if not logger.isEnabledFor(logging.DEBUG):
+            return
         text = _scrub_text(str(buf), (self.token, self.signature, self.authorizer_name))
-        print(f"[cloud-mqtt][log] {text}")
+        logger.debug("mqtt log: %s", text)
+
+    def _notify_connection(self, connected: bool) -> None:
+        """Invoke connection listeners; never let one break the paho thread."""
+        with self._lock:
+            callbacks = list(self._connection_callbacks)
+        for callback in callbacks:
+            try:
+                callback(connected)
+            except Exception:  # pragma: no cover - callback isolation
+                logger.exception("Connection callback failed")
 
     # -- message ingestion -------------------------------------------------
 
@@ -1681,12 +1732,16 @@ class CloudMQTT:
         with self._lock:
             docs = self._shadow_docs.setdefault(blid, {})
             existing = docs.get(shadow_key)
-            if (
+            stale = (
                 new_version is not None
                 and existing is not None
                 and existing.version is not None
-                and new_version <= existing.version
-            ):
+                and (
+                    new_version < existing.version
+                    or (new_version == existing.version and kind != "get/accepted")
+                )
+            )
+            if stale:
                 logger.debug(
                     "Discarding stale shadow document for %s [%s] version %s <= %s",
                     blid,
@@ -1730,7 +1785,7 @@ class CloudMQTT:
             pending = self._pending_deltas.get(blid, {})
             pending.pop(shadow_key, None)
 
-        return self._recompute(blid, notify=True)
+        return self._recompute(blid, notify=True, from_push=True)
 
     @staticmethod
     def _decode_payload(payload: Any) -> dict[str, Any] | None:
@@ -1810,7 +1865,7 @@ class CloudMQTT:
         return merged_reported, merged_metadata, merged_timestamp
 
     def _recompute(
-        self, blid: str, *, notify: bool = True
+        self, blid: str, *, notify: bool = True, from_push: bool = False
     ) -> NormalizedRobotState | None:
         normalized = str(blid).upper()
         with self._lock:
@@ -1838,42 +1893,64 @@ class CloudMQTT:
             self._last_state = state
             callbacks = list(self._callbacks)
         if notify:
-            self._notify(callbacks, state)
+            self._notify(callbacks, state, from_push=from_push)
         return state
 
     def _notify(
-        self, callbacks: Sequence[Callable[..., Any]], state: NormalizedRobotState
+        self,
+        callbacks: Sequence[Callable[..., Any]],
+        state: NormalizedRobotState,
+        *,
+        from_push: bool = False,
     ) -> None:
         for callback in callbacks:
             try:
-                self._invoke_callback(callback, state)
+                self._invoke_callback(callback, state, from_push=from_push)
             except Exception:  # pragma: no cover - callback isolation
                 logger.exception("State callback failed")
 
     @staticmethod
     def _invoke_callback(
-        callback: Callable[..., Any], state: NormalizedRobotState
+        callback: Callable[..., Any],
+        state: NormalizedRobotState,
+        *,
+        from_push: bool = False,
     ) -> None:
         try:
             signature = inspect.signature(callback)
         except (TypeError, ValueError):
             callback(state)
             return
+        parameters = signature.parameters
+        accepts_from_push = "from_push" in parameters or any(
+            param.kind == inspect.Parameter.VAR_KEYWORD for param in parameters.values()
+        )
         positional = [
             param
-            for param in signature.parameters.values()
+            for param in parameters.values()
             if param.kind
             in (
                 inspect.Parameter.POSITIONAL_ONLY,
                 inspect.Parameter.POSITIONAL_OR_KEYWORD,
             )
         ]
-        has_varargs = any(
-            param.kind == inspect.Parameter.VAR_POSITIONAL
-            for param in signature.parameters.values()
+        positional_names = [param.name for param in positional]
+        # Modern callbacks take (state), (state, *args) or (state, from_push=...).
+        # A second positional parameter literally named ``from_push`` marks the
+        # modern form even when it is not keyword-only (bound coordinator
+        # methods). Legacy callbacks take (blid, state), so ``*args`` alone
+        # must not be mistaken for a legacy two-argument callback.
+        modern_from_push = (
+            len(positional_names) >= 2 and positional_names[1] == "from_push"
         )
-        if len(positional) >= 2 or has_varargs:
-            callback(state.robot.blid, state)
+        takes_blid = len(positional_names) >= 2 and not modern_from_push
+        if takes_blid:
+            if accepts_from_push:
+                callback(state.robot.blid, state, from_push=from_push)
+            else:
+                callback(state.robot.blid, state)
+        elif accepts_from_push:
+            callback(state, from_push=from_push)
         else:
             callback(state)
 

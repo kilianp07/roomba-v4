@@ -1,0 +1,10 @@
+clean_room:
+  target:
+    entity:
+      integration: vacufy
+      domain: vacuum
+  fields:
+    room:
+      required: true
+      selector:
+        text:
