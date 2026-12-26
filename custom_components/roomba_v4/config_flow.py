@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections import Counter
 from typing import Any
 
 import voluptuous as vol
@@ -30,6 +32,9 @@ from .lib import cloud
 
 _LOGGER = logging.getLogger(__name__)
 
+# Upper bound for the whole cloud login sequence (discovery + Gigya + iRobot).
+LOGIN_TIMEOUT = 45.0
+
 
 def _robot_label(robot: dict[str, Any]) -> str:
     name = str(robot.get("name") or "").strip()
@@ -37,6 +42,36 @@ def _robot_label(robot: dict[str, Any]) -> str:
     if name and sku:
         return f"{name} ({sku})"
     return name or sku or str(robot.get("blid") or "")
+
+
+def _robot_choices(robots: list[dict[str, Any]]) -> dict[str, str]:
+    """Build BLID -> label options, disambiguating identical robot labels."""
+    entries = [(str(robot["blid"]).upper(), _robot_label(robot)) for robot in robots]
+    counts = Counter(label for _, label in entries)
+    choices: dict[str, str] = {}
+    used: set[str] = set()
+    for blid, label in entries:
+        candidate = label
+        if counts[label] > 1:
+            candidate = f"{label} ({blid[-4:]})"
+            if candidate in used:
+                candidate = f"{label} ({blid})"
+        while candidate in used:
+            candidate = f"{candidate}*"
+        used.add(candidate)
+        choices[blid] = candidate
+    return choices
+
+
+def _classify_flow_error(exc: Exception) -> str:
+    """Map any login exception to a safe config-flow error key."""
+    if isinstance(exc, TimeoutError):
+        return "cannot_connect"
+    if isinstance(exc, cloud.CloudError):
+        return classify_cloud_error(exc)
+    if isinstance(exc, OSError):
+        return "cannot_connect"
+    return "unknown"
 
 
 def _credentials_schema(*, email_default: str | None = None) -> vol.Schema:
@@ -95,8 +130,11 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def _async_login(
         self, email: str, password: str
     ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        return await self.hass.async_add_executor_job(
-            cloud.fetch_robot_credentials, email, password
+        return await asyncio.wait_for(
+            self.hass.async_add_executor_job(
+                cloud.fetch_robot_credentials, email, password
+            ),
+            LOGIN_TIMEOUT,
         )
 
     async def _async_login_robots(
@@ -105,10 +143,19 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Log in and return the robots listed on the account plus any error key."""
         try:
             robots, _iot_creds = await self._async_login(email, password)
-        except (cloud.CloudError, OSError) as exc:
+            if not isinstance(robots, (list, tuple)):
+                raise TypeError("login returned a non-list robots payload")
+            validated: list[dict[str, Any]] = []
+            for robot in robots:
+                if not isinstance(robot, dict):
+                    raise TypeError("login returned a non-dict robot entry")
+                if str(robot.get("blid") or "").strip():
+                    validated.append(robot)
+        except Exception as exc:
+            # Only the exception type is logged: messages may embed secrets.
             _LOGGER.debug("iRobot %s failed (%s)", context, type(exc).__name__)
-            return [], classify_cloud_error(exc)
-        return [robot for robot in robots if str(robot.get("blid") or "").strip()], None
+            return [], _classify_flow_error(exc)
+        return validated, None
 
     @callback
     def _existing_blids(self, *, exclude_entry_id: str | None = None) -> set[str]:
@@ -171,7 +218,10 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="all_robots_configured")
 
         if user_input is not None:
-            robot = find_robot(available, str(user_input[CONF_BLID]))
+            submitted = str(user_input[CONF_BLID]).upper()
+            if submitted in existing:
+                return self.async_abort(reason="already_configured")
+            robot = find_robot(available, submitted)
             if robot is None:
                 errors[CONF_BLID] = "unknown_robot"
             elif reconfigure_entry is not None:
@@ -182,14 +232,7 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="robot",
             data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_BLID): vol.In(
-                        {
-                            str(robot["blid"]).upper(): _robot_label(robot)
-                            for robot in available
-                        }
-                    )
-                }
+                {vol.Required(CONF_BLID): vol.In(_robot_choices(available))}
             ),
             errors=errors,
             description_placeholders={"email": self._email},

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -46,7 +47,7 @@ def test_required_translation_sections_exist():
     assert {"user", "robot", "reauth_confirm", "reconfigure"} <= set(
         strings["config"]["step"]
     )
-    assert {"invalid_auth", "cannot_connect", "unknown_robot"} <= set(
+    assert {"invalid_auth", "cannot_connect", "unknown", "unknown_robot"} <= set(
         strings["config"]["error"]
     )
     assert {
@@ -131,3 +132,40 @@ def test_hacs_metadata():
     assert hacs["name"] == "iRobot Roomba (v4)"
     assert hacs["render_readme"] is True
     assert hacs["homeassistant"] == "2026.2.0"
+
+
+def test_versions_are_consistent():
+    manifest_version = _load_json(COMPONENT_DIR / "manifest.json")["version"]
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    pyproject_version = re.search(
+        r'^version\s*=\s*"([^"]+)"', pyproject, re.MULTILINE
+    ).group(1)
+    init = (REPO_ROOT / "src" / "roomba_v4" / "__init__.py").read_text(encoding="utf-8")
+    init_version = re.search(r'^__version__\s*=\s*"([^"]+)"', init, re.MULTILINE).group(
+        1
+    )
+    const = (COMPONENT_DIR / "const.py").read_text(encoding="utf-8")
+    const_version = re.search(r'^VERSION\s*=\s*"([^"]+)"', const, re.MULTILINE).group(1)
+    assert manifest_version == pyproject_version == init_version == const_version
+
+
+def test_docs_use_exact_integration_name():
+    for relative in ("docs/ha-install.md", "README.md"):
+        text = (REPO_ROOT / relative).read_text(encoding="utf-8")
+        assert "iRobot Roomba (v4)" in text
+        assert "**Roomba v4**" not in text
+
+
+def test_docs_document_suction_labels():
+    docs = (REPO_ROOT / "docs" / "ha-install.md").read_text(encoding="utf-8")
+    for label in ("Quiet", "Standard", "Strong", "Max"):
+        assert label in docs
+    assert "`1`–`4`" in docs or "`1` to `4`" in docs
+
+
+def test_docs_document_diagnostics_privacy():
+    docs = (REPO_ROOT / "docs" / "ha-install.md").read_text(encoding="utf-8")
+    privacy = docs.split("## Privacy", 1)[1].split("\n## ", 1)[0]
+    assert "BLID" in privacy
+    assert "redact" in privacy.lower()
+    assert "composite identifiers" in privacy.lower()

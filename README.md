@@ -135,8 +135,12 @@ CLI's local control described above.
 The integration exposes one vacuum entity (activity and commands), battery,
 phase, error and mission sensors, cloud/stale/bin binary sensors (bin full only
 on models that report a bin-full detector), and cleaning mode and suction level
-selects. Commands are start (also resumes from pause), pause, stop, return to
-dock and locate. Cleaning by room and map entities are not available yet.
+selects. Suction level options `1`–`4` are displayed in the UI as Quiet,
+Standard, Strong and Max; the entity state stays numeric. Commands are start
+(also resumes from pause), pause, stop, return to dock and locate. Cleaning one
+mapped room is available through the `roomba_v4.clean_room` service; map
+entities are not available yet. Downloaded diagnostics redact credentials, the
+robot BLID and composite identifiers derived from the BLID.
 
 ### HACS installation (custom repository)
 
@@ -144,10 +148,10 @@ dock and locate. Cleaning by room and map entities are not available yet.
 2. Open the menu (**⋮** top right) and choose **Custom repositories**.
 3. Enter `https://github.com/kilianp07/roomba-v4` and select category
    **Integration**, then click **Add**.
-4. Find **Roomba v4** in HACS and click **Install** (or **Download**).
+4. Find **iRobot Roomba (v4)** in HACS and click **Install** (or **Download**).
 5. Restart Home Assistant (**Settings → System → Restart**).
 6. Go to **Settings → Devices & services → Add integration**, search for
-   **Roomba v4**, and sign in with your iRobot Home e-mail and password.
+   **iRobot Roomba (v4)**, and sign in with your iRobot Home e-mail and password.
 7. If the account has several robots, pick the robot to add. Repeat steps 6–7
    for each additional robot: one config entry controls exactly one robot.
 

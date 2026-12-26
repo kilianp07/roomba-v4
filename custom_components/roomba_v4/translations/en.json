@@ -51,6 +51,7 @@
     "error": {
       "invalid_auth": "Invalid iRobot account credentials.",
       "cannot_connect": "Could not reach the iRobot cloud. Check your connection and try again.",
+      "unknown": "Unexpected error while talking to the iRobot cloud. Check the logs and try again.",
       "unknown_robot": "That robot is no longer listed on this iRobot account. Reload the page and choose again."
     },
     "abort": {
