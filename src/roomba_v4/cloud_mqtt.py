@@ -1930,7 +1930,18 @@ class CloudMQTT:
             param.kind == inspect.Parameter.VAR_POSITIONAL
             for param in parameters.values()
         )
-        if len(positional) >= 2 or has_varargs:
+        positional_names = [param.name for param in positional]
+        # Modern callbacks take (state) or (state, from_push=...). A second
+        # positional parameter literally named ``from_push`` marks the modern
+        # form even when it is not keyword-only (bound coordinator methods).
+        # Legacy callbacks take (blid, state).
+        modern_from_push = (
+            len(positional_names) >= 2 and positional_names[1] == "from_push"
+        )
+        takes_blid = has_varargs or (
+            len(positional_names) >= 2 and not modern_from_push
+        )
+        if takes_blid:
             if accepts_from_push:
                 callback(state.robot.blid, state, from_push=from_push)
             else:

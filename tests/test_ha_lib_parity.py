@@ -267,3 +267,27 @@ def test_cloud_mqtt_state_callback_distinguishes_push_and_local(
 
     client.set_last_command("X705000", {"command": "start", "time": 1})
     assert events[-1] is False
+
+
+def test_cloud_mqtt_state_callback_supports_bound_method_and_legacy_forms(
+    vendored_cloud_mqtt,
+):
+    modern: list[bool] = []
+    legacy: list[tuple[str, str]] = []
+
+    class CoordinatorLike:
+        def on_state(self, state, from_push=True):
+            modern.append(from_push)
+
+    def legacy_callback(blid, state):
+        legacy.append((blid, state.robot.blid))
+
+    client = vendored_cloud_mqtt.CloudMQTT(
+        _mqtt_creds(), robots=[{"blid": "X705000"}], auto_request=False
+    )
+    client.add_state_callback(CoordinatorLike().on_state)
+    client.add_state_callback(legacy_callback)
+    client.handle_message(_shadow_topic(), _shadow_payload())
+
+    assert modern == [True]
+    assert legacy == [("X705000", "X705000")]
