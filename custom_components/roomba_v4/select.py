@@ -5,11 +5,21 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.select import SelectEntity
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CLEANING_MODE_OPTIONS, SUCTION_LEVEL_OPTIONS
 from .coordinator import RoombaV4Coordinator
 from .entity import RoombaV4Entity
+
+_CLEANING_MODE_ERROR = (
+    "Could not update the cleaning mode. "
+    "Check the iRobot cloud connection and try again."
+)
+_SUCTION_LEVEL_ERROR = (
+    "Could not update the suction level. "
+    "Check the iRobot cloud connection and try again."
+)
 
 
 async def async_setup_entry(
@@ -29,6 +39,7 @@ class RoombaV4CleaningModeSelect(RoombaV4Entity, SelectEntity):
     _attr_translation_key = "cleaning_mode"
     _attr_options = CLEANING_MODE_OPTIONS
     _attr_assumed_state = True
+    _attr_icon = "mdi:robot-vacuum"
 
     def __init__(self, coordinator: RoombaV4Coordinator) -> None:
         super().__init__(coordinator, "cleaning_mode")
@@ -38,13 +49,20 @@ class RoombaV4CleaningModeSelect(RoombaV4Entity, SelectEntity):
         return self.coordinator.cleaning_mode
 
     async def async_select_option(self, option: str) -> None:
-        self.coordinator.set_cleaning_mode(option)
+        if not self.coordinator.cloud_connected:
+            raise HomeAssistantError(_CLEANING_MODE_ERROR)
+        try:
+            self.coordinator.set_cleaning_mode(option)
+        except Exception as exc:
+            raise HomeAssistantError(_CLEANING_MODE_ERROR) from exc
+        self.async_write_ha_state()
 
 
 class RoombaV4SuctionLevelSelect(RoombaV4Entity, SelectEntity):
     _attr_translation_key = "suction_level"
     _attr_options = SUCTION_LEVEL_OPTIONS
     _attr_assumed_state = True
+    _attr_icon = "mdi:fan"
 
     def __init__(self, coordinator: RoombaV4Coordinator) -> None:
         super().__init__(coordinator, "suction_level")
@@ -54,4 +72,10 @@ class RoombaV4SuctionLevelSelect(RoombaV4Entity, SelectEntity):
         return str(self.coordinator.suction_level)
 
     async def async_select_option(self, option: str) -> None:
-        self.coordinator.set_suction_level(option)
+        if not self.coordinator.cloud_connected:
+            raise HomeAssistantError(_SUCTION_LEVEL_ERROR)
+        try:
+            self.coordinator.set_suction_level(option)
+        except Exception as exc:
+            raise HomeAssistantError(_SUCTION_LEVEL_ERROR) from exc
+        self.async_write_ha_state()

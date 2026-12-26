@@ -100,9 +100,15 @@ def parse_p2maps(payload: Any) -> tuple[str | None, list[dict[str, str]]]:
             or metadata.get("room_name")
             or metadata.get("roomName")
             or entry.get("name")
-            or f"Room {room_id}"
         )
-        rooms.append({"id": str(room_id), "name": str(name), "map_id": map_id or ""})
+        if not isinstance(name, str):
+            continue
+        name = name.strip()
+        if not name:
+            # Skip unnamed rooms instead of exposing synthetic placeholders
+            # such as "Room 1795167764" in automation-facing attributes.
+            continue
+        rooms.append({"id": str(room_id), "name": name, "map_id": map_id or ""})
     return map_id, rooms
 
 

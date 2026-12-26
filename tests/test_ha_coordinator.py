@@ -21,7 +21,7 @@ from custom_components.roomba_v4.const import (
     DOMAIN,
     RELOGIN_RETRY_SECONDS,
 )
-from custom_components.roomba_v4.coordinator import RoombaV4Coordinator
+from custom_components.roomba_v4.coordinator import RoombaV4Coordinator, parse_p2maps
 from custom_components.roomba_v4.lib import cloud
 from custom_components.roomba_v4.lib.cloud import CloudError
 
@@ -98,6 +98,32 @@ def _make_coordinator(
         FakeRestClient.error = RestError(500, "boom")
     monkeypatch.setattr(coordinator_module, "RestClient", FakeRestClient)
     return entry, coordinator, client
+
+
+def test_parse_p2maps_filters_placeholder_rooms():
+    payload = [
+        {
+            "p2map_id": "map-test-1",
+            "state": "active",
+            "rooms_metadata": [
+                {"room_id": "13", "room_metadata": {"name": "Hall"}},
+                {"room_id": "14", "room_metadata": {"name": "Room 14"}},
+                {"room_id": "160"},
+                {"room_id": "1795167764", "room_metadata": {}},
+                {"room_id": "15", "room_metadata": {"room_name": "Kitchen"}},
+            ],
+        }
+    ]
+
+    map_id, rooms = parse_p2maps(payload)
+
+    assert map_id == "map-test-1"
+    assert rooms == [
+        {"id": "13", "name": "Hall", "map_id": "map-test-1"},
+        # A real room name that happens to look like the fallback is kept.
+        {"id": "14", "name": "Room 14", "map_id": "map-test-1"},
+        {"id": "15", "name": "Kitchen", "map_id": "map-test-1"},
+    ]
 
 
 async def test_start_seeds_initial_state_and_rooms(hass, monkeypatch):

@@ -17,6 +17,12 @@ from .coordinator import RoombaV4Coordinator
 from .entity import RoombaV4Entity
 
 
+def _mission_is_active(mission: Any) -> bool:
+    """A mission is active when the robot reports a real cleaning cycle."""
+    cycle = str(getattr(mission, "cycle", "") or "").strip().lower()
+    return bool(cycle) and cycle not in {"none", "unknown"}
+
+
 async def async_setup_entry(
     hass: Any, entry: Any, async_add_entities: AddEntitiesCallback
 ) -> None:
@@ -88,6 +94,7 @@ class RoombaV4PhaseSensor(RoombaV4Entity, SensorEntity):
 
 class RoombaV4ErrorSensor(RoombaV4Entity, SensorEntity):
     _attr_translation_key = "error"
+    _attr_icon = "mdi:alert-circle-outline"
 
     def __init__(self, coordinator: RoombaV4Coordinator) -> None:
         super().__init__(coordinator, "error")
@@ -114,18 +121,19 @@ class RoombaV4ErrorSensor(RoombaV4Entity, SensorEntity):
 
 class RoombaV4MissionSensor(RoombaV4Entity, SensorEntity):
     _attr_translation_key = "mission"
+    _attr_icon = "mdi:map-marker-path"
 
     def __init__(self, coordinator: RoombaV4Coordinator) -> None:
         super().__init__(coordinator, "mission")
 
     @property
-    def native_value(self) -> int | str | None:
+    def native_value(self) -> str | None:
         mission_number = self.coordinator.mission_number
         if mission_number is not None:
-            return mission_number
+            return str(mission_number)
         data = self.coordinator.data
-        if data is not None and data.mission is not None:
-            return data.mission.phase
+        if data is not None and data.mission is not None and data.mission.phase:
+            return str(data.mission.phase)
         return None
 
     @property
@@ -134,10 +142,12 @@ class RoombaV4MissionSensor(RoombaV4Entity, SensorEntity):
         if data is None or data.mission is None:
             return {"mission_number": self.coordinator.mission_number}
         mission = data.mission
-        return {
+        attributes: dict[str, Any] = {
             "mission_number": self.coordinator.mission_number,
             "phase": mission.phase,
             "cycle": mission.cycle,
             "elapsed_minutes": mission.elapsed_minutes,
-            "area_cleaned_m2": mission.area_cleaned_m2,
         }
+        if _mission_is_active(mission) and mission.area_cleaned_m2 is not None:
+            attributes["area_cleaned_m2"] = mission.area_cleaned_m2
+        return attributes

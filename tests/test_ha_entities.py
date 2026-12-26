@@ -11,6 +11,9 @@ pytest.importorskip("pytest_homeassistant_custom_component")
 pytest.importorskip("homeassistant")
 
 from homeassistant.components.vacuum import VacuumEntityFeature
+from homeassistant.const import EntityCategory
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
@@ -45,8 +48,18 @@ async def test_initial_entity_states(hass, monkeypatch):
     assert vacuum is not None
     assert vacuum.state == "cleaning"
     assert "battery_level" not in vacuum.attributes
-    assert vacuum.attributes["phase"] == "run"
-    assert vacuum.attributes["cycle"] == "clean"
+    # Raw snake_case duplicates of the dedicated entities are gone.
+    for duplicate in (
+        "phase",
+        "cycle",
+        "error_code",
+        "cloud_connected",
+        "cleaning_mode",
+        "suction_level",
+    ):
+        assert duplicate not in vacuum.attributes
+    assert vacuum.attributes["rooms"] == ["Hall", "Kitchen"]
+    assert "last_state_at" in vacuum.attributes
     features = vacuum.attributes["supported_features"]
     for feature in (
         VacuumEntityFeature.START,
@@ -69,12 +82,20 @@ async def test_initial_entity_states(hass, monkeypatch):
     error = hass.states.get(_id("sensor", "error"))
     assert error.state == "NO_ERROR"
     assert error.attributes["code"] == 0
+    assert error.attributes["icon"] == "mdi:alert-circle-outline"
 
     mission = hass.states.get(_id("sensor", "mission"))
     assert mission.state == "42"
     assert mission.attributes["phase"] == "run"
     assert mission.attributes["cycle"] == "clean"
     assert mission.attributes["elapsed_minutes"] == 7
+    assert mission.attributes["mission_number"] == 42
+    assert mission.attributes["area_cleaned_m2"] == 11.1
+    assert mission.attributes["icon"] == "mdi:map-marker-path"
+    sensor_entity = hass.data["entity_components"]["sensor"].get_entity(
+        _id("sensor", "mission")
+    )
+    assert isinstance(sensor_entity.native_value, str)
 
     connected = hass.states.get(_id("binary_sensor", "cloud_connected"))
     assert connected.state == "on"
@@ -86,19 +107,35 @@ async def test_initial_entity_states(hass, monkeypatch):
     bin_full = hass.states.get(_id("binary_sensor", "bin_full"))
     assert bin_full.state == "off"
     assert bin_full.attributes["device_class"] == "problem"
+    assert bin_full.attributes["icon"] == "mdi:delete-alert-outline"
 
     bin_present = hass.states.get(_id("binary_sensor", "bin_present"))
     assert bin_present.state == "on"
+    assert bin_present.attributes["icon"] == "mdi:delete-outline"
 
     cleaning_mode = hass.states.get(_id("select", "cleaning_mode"))
     assert cleaning_mode.state == "vacuum"
     assert cleaning_mode.attributes["options"] == ["vacuum", "mop", "vac_then_mop"]
     assert cleaning_mode.attributes["assumed_state"] is True
+    assert cleaning_mode.attributes["icon"] == "mdi:robot-vacuum"
 
     suction = hass.states.get(_id("select", "suction_level"))
     assert suction.state == "1"
     assert suction.attributes["options"] == ["1", "2", "3", "4"]
     assert suction.attributes["assumed_state"] is True
+    assert suction.attributes["icon"] == "mdi:fan"
+
+    registry = er.async_get(hass)
+    assert (
+        registry.async_get(_id("binary_sensor", "cloud_connected")).entity_category
+        is EntityCategory.DIAGNOSTIC
+    )
+    assert (
+        registry.async_get(_id("binary_sensor", "bin_present")).entity_category
+        is EntityCategory.DIAGNOSTIC
+    )
+    assert registry.async_get(_id("binary_sensor", "stale")).entity_category is None
+    assert registry.async_get(_id("sensor", "error")).entity_category is None
 
 
 async def test_push_updates_entities(hass, monkeypatch):
@@ -123,6 +160,102 @@ async def test_push_updates_entities(hass, monkeypatch):
     assert hass.states.get(_id("sensor", "error")).state == "ROBOT_STUCK"
     assert hass.states.get(_id("sensor", "mission")).state == "43"
     assert hass.states.get(_id("binary_sensor", "bin_full")).state == "on"
+
+
+async def test_mission_area_only_exposed_during_active_mission(hass, monkeypatch):
+    entry, client = await setup_component(hass, monkeypatch)
+    coordinator = entry.runtime_data
+
+    mission = hass.states.get(_id("sensor", "mission"))
+    assert mission.state == "42"
+    assert mission.attributes["mission_number"] == 42
+    assert mission.attributes["area_cleaned_m2"] == 11.1
+
+    # Docked / no active cycle: residual sqft must not leak as a surface.
+    client.push(make_state(phase="charge", cycle=None, nmssn=43), nmssn=43)
+    await hass.async_block_till_done()
+    mission = hass.states.get(_id("sensor", "mission"))
+    assert mission.state == "43"
+    assert mission.attributes["mission_number"] == 43
+    assert "area_cleaned_m2" not in mission.attributes
+
+    client.push(make_state(phase="charge", cycle="none", nmssn=44), nmssn=44)
+    await hass.async_block_till_done()
+    assert "area_cleaned_m2" not in hass.states.get(_id("sensor", "mission")).attributes
+
+    # Without a mission number the state falls back to a string phase.
+    client.reported = {}
+    coordinator._handle_state(make_state(phase="run", cycle="clean"), from_push=True)
+    await hass.async_block_till_done()
+    mission = hass.states.get(_id("sensor", "mission"))
+    assert mission.state == "run"
+    assert mission.attributes["mission_number"] is None
+    assert mission.attributes["area_cleaned_m2"] == 11.1
+
+
+async def test_placeholder_rooms_are_not_exposed(hass, monkeypatch):
+    monkeypatch.setattr(
+        ha_support.FakeRestClient,
+        "payload",
+        [
+            {
+                "p2map_id": "map-test-1",
+                "name": "Test map",
+                "state": "active",
+                "visible": True,
+                "rooms_metadata": [
+                    {"room_id": "13", "room_metadata": {"name": "Hall"}},
+                    {"room_id": "160"},
+                    {"room_id": "1795167764", "room_metadata": {}},
+                ],
+            }
+        ],
+    )
+    entry, _client = await setup_component(hass, monkeypatch)
+
+    assert entry.runtime_data.rooms == [
+        {"id": "13", "name": "Hall", "map_id": "map-test-1"}
+    ]
+    assert hass.states.get("vacuum.test_roomba").attributes["rooms"] == ["Hall"]
+
+
+async def test_select_change_failure_is_reported(hass, monkeypatch):
+    entry, client = await setup_component(hass, monkeypatch)
+    coordinator = entry.runtime_data
+    selects = hass.data["entity_components"]["select"]
+
+    # Cloud link lost: the user must get an error, and state must not pretend
+    # the option was accepted.
+    client._connected = False
+    cleaning = selects.get_entity(_id("select", "cleaning_mode"))
+    with pytest.raises(
+        HomeAssistantError,
+        match="Could not update the cleaning mode. Check the iRobot cloud connection",
+    ):
+        await cleaning.async_select_option("mop")
+    assert coordinator.cleaning_mode == "vacuum"
+
+    suction = selects.get_entity(_id("select", "suction_level"))
+    with pytest.raises(
+        HomeAssistantError,
+        match="Could not update the suction level. Check the iRobot cloud connection",
+    ):
+        await suction.async_select_option("3")
+    assert coordinator.suction_level == 1
+
+    # Validation failure from the coordinator is also surfaced as an HA error.
+    client._connected = True
+
+    def fail(_option: str) -> None:
+        raise ValueError("bogus option")
+
+    monkeypatch.setattr(coordinator, "set_cleaning_mode", fail)
+    with pytest.raises(
+        HomeAssistantError,
+        match="Could not update the cleaning mode. Check the iRobot cloud connection",
+    ):
+        await cleaning.async_select_option("mop")
+    assert coordinator.cleaning_mode == "vacuum"
 
 
 async def test_bin_full_only_exposed_when_detector_available(hass, monkeypatch):
