@@ -24,7 +24,7 @@ dev = [
 roomba-v4 = "roomba_v4.__main__:main"
 
 [project.urls]
-Repository = "https://github.com/kilianp07/roomba-v4"
+Repository = "https://github.com/kilianp07/vacufy"
 
 [tool.setuptools.packages.find]
 where = ["src"]

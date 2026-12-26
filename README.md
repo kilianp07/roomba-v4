@@ -5,8 +5,8 @@
   <img src="assets/brand/header-light.png" alt="Vacufy — Home Assistant integration for iRobot v4 robots" width="640">
 </picture>
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kilianp07&repository=roomba-v4&category=integration)
-[![CI](https://github.com/kilianp07/roomba-v4/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kilianp07/roomba-v4/actions/workflows/ci.yml)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kilianp07&repository=vacufy&category=integration)
+[![CI](https://github.com/kilianp07/vacufy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kilianp07/vacufy/actions/workflows/ci.yml)
 
 Python CLI and Home Assistant integration for iRobot Roomba robots that use
 the v4 cloud protocol, such as the Roomba Combo Max 705 (model X185040). The
@@ -163,7 +163,7 @@ robot BLID and composite identifiers derived from the BLID.
 
 1. In Home Assistant, open **HACS → Integrations**.
 2. Open the menu (**⋮** top right) and choose **Custom repositories**.
-3. Enter `https://github.com/kilianp07/roomba-v4` and select category
+3. Enter `https://github.com/kilianp07/vacufy` and select category
    **Integration**, then click **Add**.
 4. Find **Vacufy** in HACS and click **Install** (or **Download**).
 5. Restart Home Assistant (**Settings → System → Restart**).

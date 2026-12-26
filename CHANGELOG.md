@@ -14,8 +14,8 @@ the 0.3.0 library and CLI.
 - Home Assistant integration domain and folder renamed `roomba_v4` → `vacufy`;
   service `roomba_v4.clean_room` → `vacufy.clean_room`. No migration path from
   the pre-release domain.
-- Repository (`kilianp07/roomba-v4`), Python package (`roomba_v4`), CLI
-  (`roomba-v4`) and custom-repository URL are unchanged.
+- The GitHub repository is now `kilianp07/vacufy`; the Python package
+  (`roomba_v4`) and CLI (`roomba-v4`) keep their names.
 
 ### Added
 

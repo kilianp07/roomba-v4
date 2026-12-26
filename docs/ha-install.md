@@ -22,7 +22,7 @@ integration (see the repository README).
 
 1. In Home Assistant, open **HACS → Integrations**.
 2. Open the menu (**⋮** top right) and choose **Custom repositories**.
-3. Enter `https://github.com/kilianp07/roomba-v4`, select category
+3. Enter `https://github.com/kilianp07/vacufy`, select category
    **Integration**, and click **Add**.
 4. Find **Vacufy** in HACS and click **Install** (or **Download**).
 5. Restart Home Assistant (**Settings → System → Restart**).

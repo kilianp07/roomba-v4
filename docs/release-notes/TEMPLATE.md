@@ -34,10 +34,10 @@ Delete this comment and the checklist at the bottom before publishing.
 
 ## Install (HACS custom repository)
 
-[Open your Home Assistant instance and add this repository in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=kilianp07&repository=roomba-v4&category=integration)
+[Open your Home Assistant instance and add this repository in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=kilianp07&repository=vacufy&category=integration)
 
 1. HACS → Integrations → menu (**⋮**) → **Custom repositories**; add
-   `https://github.com/kilianp07/roomba-v4`, category **Integration**.
+   `https://github.com/kilianp07/vacufy`, category **Integration**.
 2. Find **Vacufy**, install, then restart Home Assistant.
 3. Settings → Devices & services → **Add integration** → **Vacufy**, sign in
    with your iRobot Home account and pick a robot if several are listed.

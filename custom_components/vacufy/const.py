@@ -11,7 +11,7 @@ NAME = "Vacufy"
 MANUFACTURER = "iRobot"
 MODEL_FALLBACK = "Roomba v4"
 VERSION = "0.3.0"
-DOCUMENTATION_URL = "https://github.com/kilianp07/roomba-v4"
+DOCUMENTATION_URL = "https://github.com/kilianp07/vacufy"
 
 PLATFORMS: list[Platform] = [
     Platform.VACUUM,

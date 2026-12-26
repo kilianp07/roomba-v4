@@ -27,9 +27,7 @@ def test_manifest_matches_spec():
     assert manifest["iot_class"] == "cloud_push"
     assert manifest["requirements"] == ["paho-mqtt>=2.0", "botocore>=1.30"]
     assert manifest["version"] == "0.3.0"
-    assert manifest["documentation"].startswith(
-        "https://github.com/kilianp07/roomba-v4"
-    )
+    assert manifest["documentation"].startswith("https://github.com/kilianp07/vacufy")
 
 
 def test_strings_and_english_translations_are_identical():
