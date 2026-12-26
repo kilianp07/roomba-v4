@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import PERCENTAGE
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import PHASE_OPTIONS
+from .const import PHASE_OPTIONS, PHASE_TO_STATE
 from .coordinator import RoombaV4Coordinator
 from .entity import RoombaV4Entity
 
@@ -71,7 +71,7 @@ class RoombaV4PhaseSensor(RoombaV4Entity, SensorEntity):
         if data is None or data.mission is None or not data.mission.phase:
             return None
         phase = data.mission.phase
-        return phase if phase in PHASE_OPTIONS else "unknown"
+        return PHASE_TO_STATE.get(phase, "unknown")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

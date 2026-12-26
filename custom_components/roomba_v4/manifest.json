@@ -4,6 +4,7 @@
   "codeowners": ["@kilianp07"],
   "config_flow": true,
   "documentation": "https://github.com/kilianp07/roomba-v4",
+  "issue_tracker": "https://github.com/kilianp07/roomba-v4/issues",
   "integration_type": "device",
   "iot_class": "cloud_push",
   "requirements": ["paho-mqtt>=2.0", "botocore>=1.30"],

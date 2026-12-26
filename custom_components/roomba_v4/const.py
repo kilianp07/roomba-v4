@@ -65,22 +65,25 @@ PHASE_TO_ACTIVITY: dict[str, str] = {
     "idle": "idle",
 }
 
-PHASE_OPTIONS: list[str] = [
-    "run",
-    "charge",
-    "stop",
-    "pause",
-    "stuck",
-    "idle",
-    "hmPostMsn",
-    "hmUsrDock",
-    "hmMidMsn",
-    "hmUsrCancel",
-    "evac",
-    "new",
-    "cancelled",
-    "unknown",
-]
+# Translation-safe state slugs: Home Assistant translation keys must match
+# [a-z0-9-_]+, while the robot reports mixed-case phase names.
+PHASE_TO_STATE: dict[str, str] = {
+    "run": "run",
+    "charge": "charge",
+    "stop": "stop",
+    "pause": "pause",
+    "stuck": "stuck",
+    "idle": "idle",
+    "hmPostMsn": "hm_post_msn",
+    "hmUsrDock": "hm_usr_dock",
+    "hmMidMsn": "hm_mid_msn",
+    "hmUsrCancel": "hm_usr_cancel",
+    "evac": "evac",
+    "new": "new",
+    "cancelled": "cancelled",
+}
+
+PHASE_OPTIONS: list[str] = [*PHASE_TO_STATE.values(), "unknown"]
 
 # code -> name, category, message (vendored catalogue, single source of truth).
 ERROR_CATALOGUE = ERROR_CATALOG
