@@ -29,7 +29,6 @@ class RoombaV4Vacuum(RoombaV4Entity, StateVacuumEntity):
         | VacuumEntityFeature.PAUSE
         | VacuumEntityFeature.STOP
         | VacuumEntityFeature.RETURN_HOME
-        | VacuumEntityFeature.BATTERY
         | VacuumEntityFeature.LOCATE
     )
 
@@ -45,11 +44,6 @@ class RoombaV4Vacuum(RoombaV4Entity, StateVacuumEntity):
             return VacuumActivity(data.activity)
         except ValueError:
             return None
-
-    @property
-    def battery_level(self) -> int | None:
-        data = self.coordinator.data
-        return None if data is None else data.battery.level_pct
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

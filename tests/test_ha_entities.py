@@ -36,7 +36,7 @@ async def test_initial_entity_states(hass, monkeypatch):
     vacuum = hass.states.get("vacuum.test_roomba")
     assert vacuum is not None
     assert vacuum.state == "cleaning"
-    assert vacuum.attributes["battery_level"] == 64
+    assert "battery_level" not in vacuum.attributes
     assert vacuum.attributes["phase"] == "run"
     assert vacuum.attributes["cycle"] == "clean"
     features = vacuum.attributes["supported_features"]
@@ -45,7 +45,6 @@ async def test_initial_entity_states(hass, monkeypatch):
         VacuumEntityFeature.PAUSE,
         VacuumEntityFeature.STOP,
         VacuumEntityFeature.RETURN_HOME,
-        VacuumEntityFeature.BATTERY,
         VacuumEntityFeature.LOCATE,
     ):
         assert features & feature
