@@ -34,12 +34,14 @@
     },
     "error": {
       "invalid_auth": "Invalid iRobot account credentials.",
-      "cannot_connect": "Could not reach the iRobot cloud. Check your connection and try again."
+      "cannot_connect": "Could not reach the iRobot cloud. Check your connection and try again.",
+      "unknown_robot": "That robot is no longer listed on this iRobot account. Reload the page and choose again."
     },
     "abort": {
       "already_configured": "This robot is already configured.",
       "no_robots_found": "No robots were found on this iRobot account.",
-      "reauth_successful": "Re-authentication succeeded."
+      "reauth_successful": "Re-authentication succeeded.",
+      "robot_not_found": "This robot is no longer on the iRobot account linked to this entry. Delete this entry and add the robot again."
     }
   },
   "entity": {
@@ -97,7 +99,13 @@
         }
       },
       "suction_level": {
-        "name": "Suction level"
+        "name": "Suction level",
+        "state": {
+          "1": "Quiet",
+          "2": "Standard",
+          "3": "Strong",
+          "4": "Max"
+        }
       }
     }
   }

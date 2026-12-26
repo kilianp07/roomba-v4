@@ -9,7 +9,11 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import callback
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 
 from .const import (
     CONF_BLID,
@@ -33,6 +37,24 @@ def _robot_label(robot: dict[str, Any]) -> str:
     if name and sku:
         return f"{name} ({sku})"
     return name or sku or str(robot.get("blid") or "")
+
+
+def _credentials_schema(*, email_default: str | None = None) -> vol.Schema:
+    email_field = (
+        vol.Required(CONF_EMAIL, default=email_default)
+        if email_default is not None
+        else vol.Required(CONF_EMAIL)
+    )
+    return vol.Schema(
+        {
+            email_field: TextSelector(
+                TextSelectorConfig(type=TextSelectorType.EMAIL, autocomplete="username")
+            ),
+            vol.Required(CONF_PASSWORD): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD)
+            ),
+        }
+    )
 
 
 def _robot_entry_data(
@@ -101,12 +123,7 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_EMAIL): cv.string,
-                    vol.Required(CONF_PASSWORD): cv.string,
-                }
-            ),
+            data_schema=_credentials_schema(),
             errors=errors,
         )
 
@@ -126,7 +143,7 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             robot = find_robot(available, str(user_input[CONF_BLID]))
             if robot is None:
-                errors[CONF_BLID] = "invalid_auth"
+                errors[CONF_BLID] = "unknown_robot"
             else:
                 return await self._async_create_entry(robot)
 
@@ -175,7 +192,7 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 blid = str(entry.unique_id or entry.data.get(CONF_BLID) or "").upper()
                 robot = find_robot(robots, blid)
                 if robot is None:
-                    errors["base"] = "invalid_auth"
+                    return self.async_abort(reason="robot_not_found")
                 else:
                     data = _robot_entry_data(
                         email=email, password=password, robot=robot
@@ -189,11 +206,6 @@ class RoombaV4ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         suggested_email = entry.data.get(CONF_EMAIL, "")
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_EMAIL, default=suggested_email): cv.string,
-                    vol.Required(CONF_PASSWORD): cv.string,
-                }
-            ),
+            data_schema=_credentials_schema(email_default=suggested_email),
             errors=errors,
         )

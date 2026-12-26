@@ -28,6 +28,7 @@ async def async_setup_entry(
 class RoombaV4CleaningModeSelect(RoombaV4Entity, SelectEntity):
     _attr_translation_key = "cleaning_mode"
     _attr_options = CLEANING_MODE_OPTIONS
+    _attr_assumed_state = True
 
     def __init__(self, coordinator: RoombaV4Coordinator) -> None:
         super().__init__(coordinator, "cleaning_mode")
@@ -43,6 +44,7 @@ class RoombaV4CleaningModeSelect(RoombaV4Entity, SelectEntity):
 class RoombaV4SuctionLevelSelect(RoombaV4Entity, SelectEntity):
     _attr_translation_key = "suction_level"
     _attr_options = SUCTION_LEVEL_OPTIONS
+    _attr_assumed_state = True
 
     def __init__(self, coordinator: RoombaV4Coordinator) -> None:
         super().__init__(coordinator, "suction_level")
