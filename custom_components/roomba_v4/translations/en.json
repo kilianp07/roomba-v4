@@ -68,7 +68,7 @@
         "name": "Battery"
       },
       "phase": {
-        "name": "Phase",
+        "name": "Cleaning phase",
         "state": {
           "run": "Cleaning",
           "charge": "Charging",
@@ -90,21 +90,21 @@
         "name": "Error"
       },
       "mission": {
-        "name": "Mission"
+        "name": "Current mission"
       }
     },
     "binary_sensor": {
       "cloud_connected": {
-        "name": "Cloud connected"
+        "name": "Cloud connection"
       },
       "stale": {
-        "name": "Stale"
+        "name": "State outdated"
       },
       "bin_full": {
-        "name": "Bin full"
+        "name": "Dust bin full"
       },
       "bin_present": {
-        "name": "Bin present"
+        "name": "Dust bin present"
       }
     },
     "select": {

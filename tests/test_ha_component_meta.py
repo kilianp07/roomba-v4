@@ -116,6 +116,16 @@ def test_reconfigure_and_all_robots_abort_texts():
     assert "Reconfigure" in abort["robot_not_found"]
 
 
+def test_entity_names_are_explicit():
+    entity = _load_json(COMPONENT_DIR / "strings.json")["entity"]
+    assert entity["sensor"]["phase"]["name"] == "Cleaning phase"
+    assert entity["sensor"]["mission"]["name"] == "Current mission"
+    assert entity["binary_sensor"]["cloud_connected"]["name"] == "Cloud connection"
+    assert entity["binary_sensor"]["stale"]["name"] == "State outdated"
+    assert entity["binary_sensor"]["bin_present"]["name"] == "Dust bin present"
+    assert entity["binary_sensor"]["bin_full"]["name"] == "Dust bin full"
+
+
 def test_hacs_metadata():
     hacs = _load_json(REPO_ROOT / "hacs.json")
     assert hacs["name"] == "iRobot Roomba (v4)"
